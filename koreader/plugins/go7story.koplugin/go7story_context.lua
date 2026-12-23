@@ -114,6 +114,9 @@ function M.start(view,person_id,question,page)
         local e=view.history[i]
         keep(facts,3,score(e.text),e.section.." · Эпизод "..i,cut(e.text,1400))
     end
+    for _,entry in ipairs(require("go7story_world").relevant(view.world,question,score,3)) do
+        keep(facts,3,entry.weight,entry.label,cut(entry.text,1000))
+    end
     if #cards==0 and not focus and #facts==0 and #view.history>0 then
         local key=names.key(question)
         if key:find("последн") or key:find("сейчас") or key:find("недавно") or key:find("произошло") then

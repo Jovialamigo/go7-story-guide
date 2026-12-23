@@ -33,11 +33,12 @@ struct Options: Equatable {
     var range = RangeOptions()
     var reference: URL?
     var compare = false, model: Model = .terra, models: Set<Model> = [.terra,.sol,.luna]
+    var world = false
     var mode = 0, window = 48000, samples = 2
     var chosen: [Model] { compare ? Model.allCases.filter { models.contains($0) } : [model] }
     var flash: Bool { chosen.contains(.flash) }
     var provider: String { flash ? (chosen.count > 1 ? "Codex и DeepSeek Flash" : "DeepSeek Flash") : "Codex" }
-    func base(_ plan: Plan) -> Int { (compare ? min(plan.episodes,samples) : plan.episodes) * chosen.count * 3 }
+    func base(_ plan: Plan) -> Int { (compare ? min(plan.episodes,samples) : plan.episodes) * chosen.count * (world && !compare ? 4 : 3) }
     func args(_ book: URL, plan: Bool = false) -> [String] {
         var common = [book.path, "--window",String(window)]
         if let file = range.edits { common += ["--edits",file.path] }
@@ -56,6 +57,7 @@ struct Options: Equatable {
         var a = ["build"] + common + ["--model",model.rawValue,"--effort",mode == 0 ? "low" : "high"]
         if mode == 0 { a.append("--local-picks") }
         if mode == 2 { a.append("--deep") }
+        if world { a.append("--world") }
         return a
     }
     func result(_ book: URL, _ plan: Plan) -> URL {
@@ -165,6 +167,7 @@ final class Runner {
         alert.messageText = options.compare ? "Начать сравнение?" : "Создать справочник?"
         var detail = "Текст выбранных эпизодов получит \(options.provider). Базовых запросов без кеша — \(options.base(plan))."
         if !options.compare && options.mode != 0 {detail += " Редактура или отбор фактов потребуют дополнительных обращений."}
+        if options.world && !options.compare { detail += " Включена разметка мира книги." }
         if options.flash {detail += "\n\nDeepSeek Flash спишет плату по тарифу API. Лимит в долларах не установлен."}
         if options.compare && FileManager.default.fileExists(atPath:path.path) {detail += "\n\nПредыдущий отчёт будет заменён."}
         else if FileManager.default.fileExists(atPath:path.path) {detail += "\n\nПредыдущий справочник будет сохранён в .backups. Сменить границы поверх готового файла нельзя."}
@@ -286,6 +289,8 @@ struct MainView: View {
                     }
                 } else {
                     VStack(alignment:.leading,spacing:6) {
+                        Toggle("Мир книги и связи сюжетных линий",isOn:$s.options.world)
+                            .help("Места, организации, предметы и понятия. Ещё один запрос на эпизод.")
                         Picker("Проверка",selection:$s.options.mode) {
                             Text("Быстрая").tag(0)
                             Text("Стандартная").tag(1)

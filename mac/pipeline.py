@@ -119,6 +119,9 @@ def generate(book,args,work,groups,ends):
     spec['end']=book.story_end
     spec['profile']=edition.profile(book,args,groups)
     if getattr(args,'edits_data',None):spec['edits']=args.edits_data
+    if getattr(args,'world',False):
+        import world
+        world.generate(book,spec,client)
     print(f'Новых запросов {client.calls}, из кеша {client.hits}.',flush=True)
     args.calls,args.hits=client.calls,client.hits
     return spec

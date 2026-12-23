@@ -1,5 +1,6 @@
 -- Only data generated for these exact EPUB bytes is eligible.
 local names = require("go7story_names")
+local world=require("go7story_world")
 local M = {}
 function M.digest(path)
     local append = require("ffi/sha2").sha256()
@@ -114,9 +115,9 @@ function M.load(path,sha,doc)
     end
     local prev=g.start
     if prev~=nil and not valid(prev) then return nil,"anchor" end
-    local known,ids={},{}
+    local known,ids,index={},{},{}
     for i,step in ipairs(g.steps) do
-        if not validStep(step,known,ids) then return nil,"format" end
+        if not validStep(step,known,ids) or not world.valid(step,index,text,array) then return nil,"format" end
         local xp=step.xp
         if xp=="@end" then
             if i~=#g.steps then return nil,"anchor" end
@@ -156,6 +157,7 @@ end
 function M.visible(g,doc,xp,done)
     local cards,history,order,sections={},{},{},{}
     local versions,live,seen={},{},{}
+    local index=world.new()
     for _,step in ipairs(g.steps) do
         if step.xp=="@end" then
             if not done or doc:getCurrentPage()~=doc:getPageCount() then break end
@@ -172,6 +174,7 @@ function M.visible(g,doc,xp,done)
         order=step.order
         if step.recap then history[#history+1]={text=step.recap,section=step.section,xp=step.xp} end
         if step.recap then
+            world.advance(index,step,#history)
             for _,item in ipairs(step.story or {}) do
                 local old=item.prior and live[item.prior]
                 local closing=item.kind=="resolve"
@@ -202,7 +205,7 @@ function M.visible(g,doc,xp,done)
         if not cards[id] then return nil,"format" end
         list[#list+1]=cards[id]
     end
-    return {people=list,history=history,sections=sections,story=story}
+    return {people=list,history=history,sections=sections,story=story,world=index}
 end
 
 function M.find(view,query)

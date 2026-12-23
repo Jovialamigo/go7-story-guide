@@ -14,6 +14,7 @@ local Box=require("ui/widget/textboxwidget")
 local Icon=require("ui/widget/iconwidget")
 local BB=require("ffi/blitbuffer")
 local core=require("go7story_core")
+local world=require("go7story_world")
 local floor,max,min=math.floor,math.max,math.min
 local Panel=InputContainer:extend{covers_fullscreen=true}
 
@@ -36,7 +37,9 @@ function Panel:init()
     self.fontscale=self.unit*100/Screen:scaleBySize(100)
     self.tab=(self.recap or #self.view.people==0) and "events" or "people"
     self.stack={}
-    self.pages={people=1,events=1}
+    self.pages={people=1,events=1,world=1}
+    self.worldQuery=""
+    self.category=world.groups[1]
     self.query=self.query or ""
     if self.selection and #self.selection==1 then
         self.person=self.selection[1]
@@ -140,6 +143,7 @@ function Panel:onBack()
         local item=table.remove(self.stack)
         self.person,self.linkpage=item.person,item.page
     elseif self.person and not self.direct then self.person=nil
+    elseif not self.person and self.tab=="world" and self.worldQuery~="" then self:setQuery("");return true
     elseif not self.person and self.tab=="people" and self.query~="" then self:setQuery("");return true
     else UI:close(self);return true end
     self:refresh()
@@ -153,6 +157,11 @@ function Panel:openPerson(p)
     self:refresh()
 end
 function Panel:setQuery(text)
+    if self.tab=="world" then
+        self.worldQuery=text:match("^%s*(.-)%s*$")
+        self.pages.world=1
+        return self:refresh()
+    end
     self.query=text:match("^%s*(.-)%s*$")
     self.selection=nil
     self.pages.people=1
@@ -160,8 +169,10 @@ function Panel:setQuery(text)
 end
 function Panel:search()
     local dialog
-    dialog=Input:new{title="Найти персонажа",input=self.query,
-        input_hint="Имя, фамилия или прозвище",buttons={{
+    local isWorld=self.tab=="world"
+    dialog=Input:new{title=isWorld and "Найти в мире книги" or "Найти персонажа",
+        input=isWorld and self.worldQuery or self.query,
+        input_hint=isWorld and "Название или часть названия" or "Имя, фамилия или прозвище",buttons={{
             {text="Отмена",callback=function() UI:close(dialog) end},
             {text="Найти",is_enter_default=true,callback=function()
                 local value=dialog:getInputText()
@@ -223,11 +234,13 @@ function Panel:navigation(y,page,center,action)
     if action then self:hit(112,y,w-224,56,action) end
 end
 function Panel:tabs()
-    local span=(self.width-44)/3
+    local entries=self.view.world and self.view.world.list or {}
+    local extended=#entries>0
+    local span=(self.width-44)/(extended and 4 or 3)
     self:line(111,true)
     local function tab(key,x,label,n)
         local on=self.tab==key
-        self:text(label.."  "..n,x,60,span,50,17,on,"center")
+        self:text(label.."  "..n,x,60,span,50,extended and 15 or 17,on,"center")
         if on then self:rect(x,109,span,4) end
         self:hit(x,60,span,54,function()
             if not on then self.tab=key;self:refresh() end
@@ -235,11 +248,71 @@ function Panel:tabs()
     end
     tab("people",22,"Персонажи",#self.view.people)
     tab("events",22+span,"События",#self.view.history)
-    self:text("Спросить ИИ",22+span*2,60,span,50,17,true,"center")
-    self:hit(22+span*2,60,span,54,function() self.owner:ask() end)
+    if extended then tab("world",22+span*2,"Мир",#entries) end
+    local right=self.width-22-span
+    self:text("Спросить ИИ",right,60,span,50,extended and 15 or 17,true,"center")
+    self:hit(right,60,span,54,function() self.owner:ask() end)
+end
+function Panel:worldFilter()
+    local dialog
+    local buttons={}
+    for _,group in ipairs(world.groups) do
+        local current=group
+        local n=#world.search(self.view.world,current[1],"")
+        buttons[#buttons+1]={{text=current[2].." · "..n,enabled=n>0,callback=function()
+            UI:close(dialog)
+            self.category=current
+            self.pages.world=1
+            self:refresh()
+        end}}
+    end
+    dialog=require("ui/widget/buttondialog"):new{title="Мир книги",buttons=buttons,dismissable=true}
+    self.owner:track(dialog)
+end
+
+function Panel:worldDetail(item,previous)
+    local text,targets=world.detail(self.view.world,item)
+    local dialog
+    local buttons={{ {text=previous and "← Назад" or "К списку",callback=function()
+        UI:close(dialog)
+        if previous then self:worldDetail(previous) end
+    end} }}
+    if #targets>0 then
+        buttons[1][2]={text="Связанные линии",callback=function()
+            local choices={}
+            local selectDialog
+            for _,other in ipairs(targets) do
+                local target=other
+                choices[#choices+1]={{text=target.name,callback=function()
+                    UI:close(selectDialog)
+                    UI:close(dialog)
+                    self:worldDetail(target,item)
+                end}}
+            end
+            selectDialog=require("ui/widget/buttondialog"):new{title="Связанные линии",buttons=choices,dismissable=true}
+            self.owner:track(selectDialog)
+        end}
+    end
+    dialog=Viewer:new{title=item.name,text=text,buttons_table=buttons,show_menu=false}
+    self.owner:track(dialog)
 end
 function Panel:searchBar()
     local w=self.width
+    if self.tab=="world" then
+        local cut=w-188
+        self:rect(22,129,cut-33,47,nil,1.5)
+        self:icon("appbar.search",46,152,26)
+        self:text(self.worldQuery~="" and self.worldQuery or "Поиск по названию",68,129,cut-126,47,17)
+        if self.worldQuery~="" then
+            self:icon("close",cut-36,152,22)
+            self:hit(cut-60,122,50,60,function() self:setQuery("") end)
+        end
+        self:hit(14,122,cut-25,60,function() self:search() end)
+        self:rect(cut,129,166,47,nil,1.5)
+        self:text(self.category[2].."  ▾",cut,129,166,47,16,true,"center")
+        self:hit(cut,122,170,60,function() self:worldFilter() end)
+        return
+    end
     local active=self.query~=""
     self:rect(22,129,w-146,47,nil,1.5)
     self:icon("appbar.search",46,152,26)
@@ -266,11 +339,12 @@ end
 function Panel:list()
     self:tabs()
     local persons=self.tab=="people"
+    local isWorld=self.tab=="world"
     local w=self.width
-    local y=persons and 185 or 117
+    local y=(persons or isWorld) and 185 or 117
     local bottom=self.height-56
     local view=self.view
-    if persons then self:searchBar()
+    if persons or isWorld then self:searchBar()
     else
         self:rect(22,126,w-44,48,nil,1.5)
         self:text("На чём я остановился?",22,126,w-44,48,19,true,"center")
@@ -287,7 +361,8 @@ function Panel:list()
         end)
     end
     local rows=view.history
-    if persons then
+    if isWorld then rows=world.search(view.world,self.category[1],self.worldQuery)
+    elseif persons then
         rows=core.people(self.selection and {people=self.selection} or view,
             self.selection and "" or self.query,self.alpha)
     end
@@ -297,17 +372,20 @@ function Panel:list()
     self.pages[self.tab]=page
     local height=(bottom-y)/per
     if #rows==0 then
-        self:paragraph(persons and "Среди уже встреченных персонажей совпадений нет."
+        self:paragraph(isWorld and "В этом разделе пока нет совпадений." or persons and "Среди уже встреченных персонажей совпадений нет."
             or "Пока нет завершённых эпизодов.",24,y+31,w-48,100,19)
     end
     for n=1,per do
         local i=(page-1)*per+n
         if i>#rows then break end
-        local index=persons and i or #rows-i+1
+        local index=(persons or isWorld) and i or #rows-i+1
         local row=rows[index]
         local at=y+(n-1)*height
         if n>1 then self:line(at) end
-        if persons then
+        if isWorld then
+            self:text(row.name,22,at+4,w-80,30,19,true)
+            self:paragraph(world.labels[row.kind].." · "..row.text,22,at+35,w-82,height-39,16)
+        elseif persons then
             self:text(row.name,22,at+height/2-27,w-82,29,20,true)
             self:text(role(row),22,at+height/2+2,w-82,25,16,false,nil,BB.COLOR_GRAY_3)
         else
@@ -316,7 +394,7 @@ function Panel:list()
         end
         self:icon("chevron.right",w-32,at+height/2,22)
         self:hit(0,at,w,height,function()
-            if persons then self:openPerson(row) else self:episode(index) end
+            if isWorld then self:worldDetail(row) elseif persons then self:openPerson(row) else self:episode(index) end
         end)
     end
     if persons and self.query~="" and self.count==1 then

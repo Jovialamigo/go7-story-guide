@@ -38,6 +38,8 @@ def write(path,raw):
 
 def protect(old,new,source=False):
     if source:
+        if old.get('world') and not new.get('world'):
+            raise ValueError('В рабочей разметке уже есть мир книги. Выбери другую папку --work.')
         before,after=old['guide'],new['guide']
         if before['text_id']!=after['text_id']:raise ValueError('Другой EPUB в рабочей папке')
         if old.get('edits') and old['edits']!=new.get('edits'):
@@ -49,12 +51,15 @@ def protect(old,new,source=False):
         indexed={s['xp']:s for s in new['steps']}
         for step in old['steps']:
             updated=indexed.get(step['xp'],{})
+            for field in ('world','bridges'):
+                if step.get(field) and not updated.get(field):
+                    raise ValueError('Потеряется часть мира книги. Выбери отдельную папку --output.')
             if step.get('recap') and not updated.get('recap'):
                 raise ValueError('Потеряется пересказ. Выбери отдельную папку --output.')
     if ((old.get('start') and old['start']!=new.get('start')) or not a or not set(a)<=set(b)):
         raise ValueError('Границы разметки изменились. Используй отдельные папки --output и --work.')
 
-def preflight(book,groups,work,target,sample=False):
+def preflight(book,groups,work,target,sample=False,world=False):
     # Reject an incompatible existing edition before the first billable request.
     anchors=[book.blocks[book.index[g[-1].key]+1].xp for g in groups]
     edits={} if sample else getattr(book,'edits_data',{})
@@ -68,6 +73,8 @@ def preflight(book,groups,work,target,sample=False):
     for path in (work/'guide.json',target):
         if not path.exists():continue
         old=json.loads(path.read_bytes())
+        if not world and (old.get('world') or any(t.get('world') for t in old.get('steps',[]))):
+            raise ValueError('В результате уже есть мир книги. Включи --world или выбери другие папки.')
         prev=old['guide']['spots'] if 'guide' in old else [s['xp'] for s in old['steps']]
         if (not set(prev)<=planned or (old.get('start') and old['start']!=book.story_start)
                 or ('guide' in old and old.get('edits') and old['edits']!=getattr(book,'edits_data',None))):

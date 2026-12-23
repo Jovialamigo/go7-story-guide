@@ -120,7 +120,32 @@ local function tap(x,y)
     panel:onTap(nil,{pos={x=x*panel.unit,y=y*panel.unit}})
 end
 assert(panel.tab=="people" and panel.view and not panel.person,shown.text)
-if mode=="real" then
+if mode=="world" then
+    package.loaded["ui/widget/buttondialog"]=class
+    tap(338,85)
+    assert(panel.tab=="world" and #panel.view.world.list>0)
+    tap(440,150)
+    assert(#shown.buttons==6)
+    shown.buttons[6][1].callback()
+    assert(panel.category[1]=="plot")
+    local world=require("go7story_world")
+    local link=panel.view.world.links[1]
+    local first=panel.view.world.byid[link.a]
+    panel:setQuery(first.name)
+    tap(98,209)
+    assert(shown.title==first.name and shown.text:find("Связь с"))
+    shown.buttons_table[1][2].callback()
+    shown.buttons[1][1].callback()
+    assert(shown.title~=first.name)
+    shown.buttons_table[1][1].callback()
+    assert(shown.title==first.name)
+    shown.buttons_table[1][1].callback()
+    panel:onBack();assert(panel.worldQuery=="")
+    tap(60,85);assert(panel.tab=="people")
+    story:onSuspend();assert(not next(stack) and not story.cache)
+    print("World tab, category, linked lines, return and suspend OK")
+    return
+elseif mode=="real" then
     assert(panel.count==16)
     tap(490,690);assert(panel.pages.people==2)
     tap(259,87);assert(panel.tab=="events")

@@ -92,10 +92,15 @@ def pack(book,spec,review=None):
     if len(timeline)!=len(g['summaries']):
         print(f"Защита имён скрыла пересказов: {len(g['summaries'])-len(timeline)}")
     import revisions
+    original=spec
     spec=revisions.apply(book,spec,steps)
     if spec.get('story'):
         from narrative import publish
         publish(book,spec,steps,review if review is not None else [])
+    if original.get('world'):
+        import world
+        # Check names at their original timestamps, even with added checkpoints.
+        world.publish(book,original,steps,review if review is not None else [])
     result=dict(format='go7.story',version=1,sha256=book.id)
     if spec.get('start'):result['start']=spec['start']
     if spec.get('end')==steps[-1]['xp'] and spec['end']!='@end':
@@ -106,9 +111,13 @@ def pack(book,spec,review=None):
 def export(book,spec,output,review_path=None,work_file=None):
     review=list(spec.get('story_review',[]))
     package=pack(book,spec,review)
+    world_errors=sum(any(key in str(row.get('id','')) for key in ('/entries/','/links/'))
+                     for row in review if isinstance(row,dict))
+    if 'world' in spec:
+        print('Мир книги · отклонено',world_errors)
     if 'story' in spec:
         print('Сюжетные записи ·',sum(len(s.get('story',[])) for s in package['steps']),
-              '· отклонено',len(review))
+              '· отклонено',len(review)-world_errors)
     raw=encode(package).encode('utf-8')
     if len(raw)>MAX:raise ValueError('Справочник больше 16 МиБ. Сократите диапазон.')
     with safe_output.locked(guide_path(book,output).parent):
