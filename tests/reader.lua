@@ -120,8 +120,12 @@ local function tap(x,y)
     panel:onTap(nil,{pos={x=x*panel.unit,y=y*panel.unit}})
 end
 assert(panel.tab=="people" and panel.view and not panel.person,shown.text)
+package.loaded["ui/widget/buttondialog"]=class
+assert(menu.go7story_settings and menu.go7story_settings.sorting_hint=="setting")
+tap(35,30)
+assert(shown.title:find("Story Guide") and stack[panel])
+ui:close(shown)
 if mode=="world" then
-    package.loaded["ui/widget/buttondialog"]=class
     tap(338,85)
     assert(panel.tab=="world" and #panel.view.world.list>0)
     tap(440,150)

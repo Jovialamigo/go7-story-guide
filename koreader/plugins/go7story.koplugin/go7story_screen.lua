@@ -214,7 +214,8 @@ function Panel:header()
         self:hit(0,0,w-65,60,function() self:onBack() end)
         self:line(60,true)
     else
-        self:icon("book.opened",35,30,28)
+        self:icon("appbar.settings",35,30,28)
+        self:hit(0,0,60,60,function() self.owner:showSettings() end)
         self:text(self.book,59,0,w-260,60,20,true)
     end
     self:text("Стр. "..self.page.." из "..self.total,w-196,0,130,60,16,false,"right")

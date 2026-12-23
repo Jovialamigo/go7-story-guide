@@ -6,6 +6,7 @@ local core=require("go7story_core")
 local context=require("go7story_context")
 local api=require("go7story_deepseek")
 local key=require("go7story_key")
+local settings=require("go7story_settings")
 local wifi=require("go7story_wifi")
 local M={}
 local function note(text)
@@ -52,28 +53,6 @@ local function busy(t,text)
     UI:show(t.busy)
 end
 
-local function editKey(owner,back)
-    local dialog
-    local function save()
-        local value=dialog:getInputText():match("^%s*(.-)%s*$")
-        if not key.valid(value) then return note("Проверьте ключ DeepSeek.") end
-        if not key.save(value) then return note("Закрытая папка KOReader недоступна.") end
-        UI:close(dialog)
-        back()
-    end
-    local buttons={{text="Назад",callback=function() UI:close(dialog);back() end}}
-    if key.get() then
-        buttons[#buttons+1]={text="Удалить ключ",callback=function()
-            if key.save("") then UI:close(dialog);back() else note("Не удалось удалить ключ.") end
-        end}
-    end
-    buttons[#buttons+1]={text="Сохранить",callback=save}
-    dialog=Input:new{title="Ключ DeepSeek",text_type="password",input="",
-        input_hint="API key",description="Хранится в закрытой папке приложения. Другие плагины KOReader могут прочитать ключ.",
-        buttons={buttons}}
-    owner:track(dialog)
-    dialog:onShowKeyboard()
-end
 local errors={
     expired="Время ожидания DeepSeek истекло.",
     http401="Проверьте ключ DeepSeek.",http402="Недостаточно средств на балансе DeepSeek.",
@@ -145,7 +124,10 @@ end
 local function submit(t)
     if not current(t) or t.owner.askjob then return note("Позиция изменилась. Задайте вопрос заново.") end
     local token=key.get()
-    if not token then return editKey(t.owner,function() M.preview(t) end) end
+    if not token then
+        if t.preview then UI:close(t.preview);t.preview=nil end
+        return settings.editKey(t.owner,function() M.preview(t) end)
+    end
     local body=api.payload(t.ctx,t.sources)
     if #body>30000 then return note("Слишком много текста для запроса.") end
     if t.preview then UI:close(t.preview);t.preview=nil end
@@ -192,10 +174,6 @@ function M.preview(t)
                 M.open(t.owner,t.person,t.ctx.question)
             end},
             {text="Отправить в DeepSeek",callback=function()
-                if not key.get() then
-                    UI:close(dialog)
-                    return editKey(t.owner,function() M.preview(t) end)
-                end
                 submit(t)
             end},
         }}}
@@ -250,7 +228,7 @@ function M.open(owner,person,draft)
             {text="Ключ API",callback=function()
                 local q=dialog:getInputText()
                 UI:close(dialog)
-                editKey(owner,function() M.open(owner,person,q) end)
+                settings.editKey(owner,function() M.open(owner,person,q) end)
             end},
             {text="Далее",is_enter_default=true,callback=prepare},
         }}}
@@ -314,7 +292,6 @@ function M.resumePreview(t)
     if t.ctx.first then
         buttons[2]={"Источники",function() review(t,function() M.preview(t) end) end}
         buttons[3]={"Напомнить",function()
-            if not key.get() then return editKey(t.owner,function() M.preview(t) end) end
             submit(t)
         end}
     end
@@ -331,7 +308,7 @@ function M.resume(owner)
     local guide=owner:read()
     if not guide then return note("Нужен справочник для этого издания EPUB.") end
     if not xp then return note("Дождитесь окончания синхронизации.") end
-    local depth=require("go7story_break").forReader(owner.ui,page)
+    local depth=settings.depth(owner.ui,page)
     local ctx,rows=resume.collect(guide,doc,xp,page,depth)
     if not ctx then
         return note(rows=="early" and "Пока нет завершённых эпизодов." or "Не удалось проверить границу страницы.")

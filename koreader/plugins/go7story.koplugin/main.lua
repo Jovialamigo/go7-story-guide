@@ -7,7 +7,8 @@ local ScreenGuide=require("go7story_screen")
 local lfs=require("libs/libkoreader-lfs")
 local core=require("go7story_core")
 local Ask=require("go7story_ask")
-local Guide=Container:extend{name="go7story",is_doc_only=true}
+local Settings=require("go7story_settings")
+local Guide=Container:extend{name="go7story"}
 local title="Справочник книги"
 local resumeTitle=require("go7story_resume").title
 local messages={
@@ -43,7 +44,12 @@ function Guide:init()
         end)
     end
 end
+function Guide:showSettings()
+    Settings.open(self)
+end
 function Guide:addToMainMenu(items)
+    items.go7story_settings={text="Story Guide",sorting_hint="setting",callback=function() self:showSettings() end}
+    if not self.ui.document then return end
     items.go7story_resume={text=resumeTitle,sorting_hint="tools",callback=function() self:onGo7StoryResume() end}
     items.go7story={text=title,sorting_hint="tools",callback=function() self:open() end}
 end

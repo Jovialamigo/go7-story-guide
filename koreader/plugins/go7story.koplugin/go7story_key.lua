@@ -26,14 +26,23 @@ end
 function M.valid(value)
     return type(value)=="string" and #value>=16 and #value<=256 and value:match("^[%w_%-]+$")~=nil
 end
-function M.get()
+local function read()
     local path=M.path()
-    if not path then return end
-    local f=io.open(path,"rb")
-    if not f then return end
-    local value=f:read(257)
+    if not path then return nil,"unavailable" end
+    local f,_,errno=io.open(path,"rb")
+    if not f then return nil,errno==2 and "missing" or "unavailable" end
+    local value,err=f:read(257)
     f:close()
-    if M.valid(value) then return value end
+    if err then return nil,"unavailable" end
+    if M.valid(value) then return value,"saved" end
+    return nil,"invalid"
+end
+function M.get()
+    return (read())
+end
+function M.status()
+    local _,state=read()
+    return state
 end
 function M.save(value)
     local path=M.path()
