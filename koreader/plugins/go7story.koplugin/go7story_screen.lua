@@ -1,0 +1,387 @@
+-- One modal KOReader surface. Every navigation path uses the same filtered
+-- snapshot. Reader page/position changes close this surface and its children.
+local InputContainer=require("ui/widget/container/inputcontainer")
+local Geom=require("ui/geometry")
+local Range=require("ui/gesturerange")
+local Device=require("device")
+local Screen=Device.screen
+local UI=require("ui/uimanager")
+local Input=require("ui/widget/inputdialog")
+local Viewer=require("ui/widget/textviewer")
+local Font=require("ui/font")
+local Text=require("ui/widget/textwidget")
+local Box=require("ui/widget/textboxwidget")
+local Icon=require("ui/widget/iconwidget")
+local BB=require("ffi/blitbuffer")
+local core=require("go7story_core")
+local floor,max,min=math.floor,math.max,math.min
+local Panel=InputContainer:extend{covers_fullscreen=true}
+
+function Panel:init()
+    local w,h=Screen:getWidth(),Screen:getHeight()
+    self.dimen=Geom:new{x=0,y=0,w=w,h=h}
+    self.ges_events={
+        Tap={Range:new{ges="tap",range=self.dimen}},
+        Swipe={Range:new{ges="swipe",range=self.dimen}},
+    }
+    if Device:hasKeys() then
+        local group=Device.input.group
+        self.key_events={Back={{group.Back}},Prev={{group.PgBack}},Next={{group.PgFwd}}}
+    end
+    -- Layout coordinates follow the 544 x 723 portrait reference. Scale
+    -- down in landscape to leave room for navigation and the search field.
+    self.unit=min(w/544,h/530)
+    self.width=floor(w/self.unit)
+    self.height=floor(h/self.unit)
+    self.fontscale=self.unit*100/Screen:scaleBySize(100)
+    self.tab=(self.recap or #self.view.people==0) and "events" or "people"
+    self.stack={}
+    self.pages={people=1,events=1}
+    self.query=self.query or ""
+    if self.selection and #self.selection==1 then
+        self.person=self.selection[1]
+        self.selection=nil
+        self.query=""
+        self.direct=true
+    end
+    self:build()
+end
+
+function Panel:clearLayout()
+    for _,op in ipairs(self.ops or {}) do if op.widget then op.widget:free() end end
+    self.ops,self.zones={},{}
+end
+function Panel:onCloseWidget()
+    self.closed=true
+    self:clearLayout()
+    UI:setDirty(nil,"partial")
+end
+function Panel:onShow()
+    UI:setDirty(self,"partial")
+    return true
+end
+function Panel:refresh()
+    if self.closed then return end
+    self:build()
+    UI:setDirty(self,"ui")
+end
+function Panel:px(n) return floor(n*self.unit+.5) end
+function Panel:face(size,serif)
+    local fs=max(10,floor(size*self.fontscale+.5))
+    return (serif and Font:getFace("NotoSerif-Bold.ttf",fs)) or Font:getFace("cfont",fs)
+end
+function Panel:place(widget,x,y)
+    table.insert(self.ops,{widget=widget,x=x,y=y})
+end
+function Panel:text(label,x,y,w,h,size,bold,align,color,serif)
+    if w<1 or not label or label=="" then return end
+    local t=Text:new{text=label,face=self:face(size,serif),bold=bold,
+        max_width=self:px(w),fgcolor=color or BB.COLOR_BLACK}
+    local m=t:getSize()
+    local offset=align=="center" and .5 or align=="right" and 1 or 0
+    self:place(t,self:px(x)+floor((self:px(w)-m.w)*offset),
+        self:px(y)+floor((self:px(h)-m.h)/2))
+end
+function Panel:paragraph(label,x,y,w,limit,size)
+    local t=Box:new{text=label,width=self:px(w),face=self:face(size),line_height=.24,
+        height=self:px(limit),height_adjust=true,height_overflow_show_ellipsis=true}
+    self:place(t,self:px(x),self:px(y))
+    return min(limit,math.ceil(t:getSize().h/self.unit))
+end
+function Panel:icon(name,cx,cy,size)
+    local side=self:px(size)
+    self:place(Icon:new{icon=name,width=side,height=side},self:px(cx-size/2),self:px(cy-size/2))
+end
+function Panel:rect(x,y,w,h,color,border)
+    table.insert(self.ops,{x=self:px(x),y=self:px(y),w=self:px(w),h=max(1,self:px(h)),
+        color=color or BB.COLOR_BLACK,border=border and max(1,self:px(border))})
+end
+function Panel:line(y,heavy)
+    self:rect(22,y,self.width-44,heavy and 1.4 or .8,heavy and BB.COLOR_BLACK or BB.COLOR_GRAY_9)
+end
+function Panel:paintTo(bb,x,y)
+    bb:paintRect(x,y,self.dimen.w,self.dimen.h,BB.COLOR_WHITE)
+    for _,op in ipairs(self.ops) do
+        if op.widget then op.widget:paintTo(bb,x+op.x,y+op.y)
+        elseif op.border then bb:paintBorder(x+op.x,y+op.y,op.w,op.h,op.border,op.color,self:px(6))
+        else bb:paintRect(x+op.x,y+op.y,op.w,op.h,op.color) end
+    end
+end
+function Panel:hit(x,y,w,h,run)
+    table.insert(self.zones,{x=x,y=y,w=w,h=h,run=run})
+end
+function Panel:onTap(_,gesture)
+    local x,y=gesture.pos.x/self.unit,gesture.pos.y/self.unit
+    for _,zone in ipairs(self.zones) do
+        if x>=zone.x and y>=zone.y and x<zone.x+zone.w and y<zone.y+zone.h then
+            zone.run()
+            break
+        end
+    end
+    return true
+end
+function Panel:onSwipe(_,g)
+    if g.direction=="west" or g.direction=="north" then self:onNext()
+    elseif g.direction=="east" or g.direction=="south" then self:onPrev() end
+    return true
+end
+function Panel:onPrev() return self:turn(-1) end
+function Panel:onNext() return self:turn(1) end
+function Panel:turn(delta)
+    local at=(self.person and self.linkpage or self.pages[self.tab])+delta
+    if at>=1 and at<=self.count then
+        if self.person then self.linkpage=at else self.pages[self.tab]=at end
+        self:refresh()
+    end
+    return true
+end
+function Panel:onBack()
+    if #self.stack>0 then
+        local item=table.remove(self.stack)
+        self.person,self.linkpage=item.person,item.page
+    elseif self.person and not self.direct then self.person=nil
+    elseif not self.person and self.tab=="people" and self.query~="" then self:setQuery("");return true
+    else UI:close(self);return true end
+    self:refresh()
+    return true
+end
+function Panel:openPerson(p)
+    if self.person then
+        table.insert(self.stack,{person=self.person,page=self.linkpage})
+    end
+    self.person,self.linkpage=p,1
+    self:refresh()
+end
+function Panel:setQuery(text)
+    self.query=text:match("^%s*(.-)%s*$")
+    self.selection=nil
+    self.pages.people=1
+    self:refresh()
+end
+function Panel:search()
+    local dialog
+    dialog=Input:new{title="Найти персонажа",input=self.query,
+        input_hint="Имя, фамилия или прозвище",buttons={{
+            {text="Отмена",callback=function() UI:close(dialog) end},
+            {text="Найти",is_enter_default=true,callback=function()
+                local value=dialog:getInputText()
+                UI:close(dialog)
+                if not self.closed then self:setQuery(value) end
+            end},
+        }}}
+    self.owner:track(dialog)
+    dialog:onShowKeyboard()
+end
+function Panel:episode(i,direct)
+    local list=self.view.history
+    local e=list[i]
+    if not e or self.closed then return end
+    local dialog
+    local function step(delta)
+        if not list[i+delta] or self.closed then return end
+        UI:close(dialog)
+        self:episode(i+delta,direct)
+    end
+    dialog=Viewer:new{title=e.section.." · Эпизод "..i,text=e.text,show_menu=false,
+        close_callback=function() if direct and not self.closed then UI:close(self) end end,
+        buttons_table={{
+            {text="← Раньше",enabled=i>1,callback=function() step(-1) end},
+            {text=direct and "Закрыть" or "К событиям",callback=function() dialog:onClose() end},
+            {text="Позже →",enabled=i<#list,callback=function() step(1) end},
+        }}}
+    self.owner:track(dialog)
+end
+
+function Panel:header()
+    local w=self.width
+    local p=self.person
+    if p then
+        local prev=self.stack[#self.stack]
+        local back=prev and prev.person.name or self.direct and "К книге" or "Персонажи"
+        self:text("←",20,0,33,60,26,true)
+        self:text(back,58,0,w-260,60,18,true)
+        self:hit(0,0,w-65,60,function() self:onBack() end)
+        self:line(60,true)
+    else
+        self:icon("book.opened",35,30,28)
+        self:text(self.book,59,0,w-260,60,20,true)
+    end
+    self:text("Стр. "..self.page.." из "..self.total,w-196,0,130,60,16,false,"right")
+    self:icon("close",w-33,30,27)
+    self:hit(w-64,0,64,60,function() UI:close(self) end)
+end
+function Panel:navigation(y,page,center,action)
+    local w=self.width
+    self:line(y,true)
+    if self.count>1 then
+        self:text("←",20,y,84,55,28,true,"center",page>1 and BB.COLOR_BLACK or BB.COLOR_GRAY)
+        self:text("→",w-104,y,84,55,28,true,"center",page<self.count and BB.COLOR_BLACK or BB.COLOR_GRAY)
+        self:hit(0,y,93,56,function() self:onPrev() end)
+        self:hit(w-93,y,93,56,function() self:onNext() end)
+    end
+    self:text(center or (page.." из "..self.count),112,y,w-224,55,17,true,"center")
+    if action then self:hit(112,y,w-224,56,action) end
+end
+function Panel:tabs()
+    local span=(self.width-44)/3
+    self:line(111,true)
+    local function tab(key,x,label,n)
+        local on=self.tab==key
+        self:text(label.."  "..n,x,60,span,50,17,on,"center")
+        if on then self:rect(x,109,span,4) end
+        self:hit(x,60,span,54,function()
+            if not on then self.tab=key;self:refresh() end
+        end)
+    end
+    tab("people",22,"Персонажи",#self.view.people)
+    tab("events",22+span,"События",#self.view.history)
+    self:text("Спросить ИИ",22+span*2,60,span,50,17,true,"center")
+    self:hit(22+span*2,60,span,54,function() self.owner:ask() end)
+end
+function Panel:searchBar()
+    local w=self.width
+    local active=self.query~=""
+    self:rect(22,129,w-146,47,nil,1.5)
+    self:icon("appbar.search",46,152,26)
+    self:text(active and self.query or "Имя, фамилия или прозвище",68,129,w-241,47,17,
+        false,nil,active and BB.COLOR_BLACK or BB.COLOR_GRAY_4)
+    if active then
+        self:icon("close",w-148,152,22)
+        self:hit(w-174,121,52,61,function() self:setQuery("") end)
+    end
+    self:hit(14,121,w-137,61,function() self:search() end)
+    self:rect(w-112,129,90,47,nil,1.5)
+    self:text("↓  А–Я",w-112,129,90,47,17,true,"center")
+    if self.alpha then self:rect(w-105,170,76,4) end
+    self:hit(w-119,121,108,61,function()
+        self.alpha=not self.alpha;self.pages.people=1;self:refresh()
+    end)
+end
+
+local function role(p)
+    if p.role~="" then return p.role end
+    if #p.aliases>0 then return table.concat(p.aliases,", ") end
+    return p.current
+end
+function Panel:list()
+    self:tabs()
+    local persons=self.tab=="people"
+    local w=self.width
+    local y=persons and 185 or 117
+    local bottom=self.height-56
+    local view=self.view
+    if persons then self:searchBar()
+    else
+        self:rect(22,126,w-44,48,nil,1.5)
+        self:text("На чём я остановился?",22,126,w-44,48,19,true,"center")
+        self:hit(12,117,w-24,62,function() self.owner:onGo7StoryResume() end)
+        y=184
+    end
+    if self.finish then
+        bottom=bottom-53
+        self:line(bottom)
+        self:text("Я дочитал · показать финал",22,bottom,w-44,53,18,true,"center")
+        self:hit(0,bottom,w,53,function()
+            self.owner:dismiss()
+            self.owner:open(nil,true)
+        end)
+    end
+    local rows=view.history
+    if persons then
+        rows=core.people(self.selection and {people=self.selection} or view,
+            self.selection and "" or self.query,self.alpha)
+    end
+    local per=max(1,floor((bottom-y)/(persons and 68 or 89)))
+    self.count=max(1,math.ceil(#rows/per))
+    local page=min(self.pages[self.tab],self.count)
+    self.pages[self.tab]=page
+    local height=(bottom-y)/per
+    if #rows==0 then
+        self:paragraph(persons and "Среди уже встреченных персонажей совпадений нет."
+            or "Пока нет завершённых эпизодов.",24,y+31,w-48,100,19)
+    end
+    for n=1,per do
+        local i=(page-1)*per+n
+        if i>#rows then break end
+        local index=persons and i or #rows-i+1
+        local row=rows[index]
+        local at=y+(n-1)*height
+        if n>1 then self:line(at) end
+        if persons then
+            self:text(row.name,22,at+height/2-27,w-82,29,20,true)
+            self:text(role(row),22,at+height/2+2,w-82,25,16,false,nil,BB.COLOR_GRAY_3)
+        else
+            self:text(row.section.." · Эпизод "..index,22,at+4,w-82,29,19,true)
+            self:paragraph(row.text,22,at+34,w-82,height-39,16)
+        end
+        self:icon("chevron.right",w-32,at+height/2,22)
+        self:hit(0,at,w,height,function()
+            if persons then self:openPerson(row) else self:episode(index) end
+        end)
+    end
+    if persons and self.query~="" and self.count==1 then
+        self:navigation(self.height-56,page,"Все персонажи",function() self:setQuery("") end)
+    else self:navigation(self.height-56,page) end
+end
+
+function Panel:card()
+    local p=self.person
+    local w,bottom=self.width,self.height-56
+    local links=core.connections(self.view,p)
+    local function history()
+        self.owner:track(Viewer:new{title=p.name,text=core.description(p)})
+    end
+    self:text(p.name,22,69,w-44,51,33,true,nil,nil,true)
+    self:text(p.role,22,120,w-44,30,18)
+    local y=163
+    if #p.aliases>0 then
+        self:text("Другие имена · "..table.concat(p.aliases,", "),22,153,w-44,27,16,false,nil,BB.COLOR_GRAY_3)
+        y=193
+    end
+    self:hit(0,61,w,y-61,history)
+    if p.current~="" then
+        self:line(y)
+        self:text("Последние события",22,y+12,w-235,32,19,true)
+        self:text(self.view.sections[p.id],w-201,y+12,179,32,16,false,"right")
+        local limit=min(166,bottom-y-75-(#links>0 and 104 or 0))
+        local used=self:paragraph(p.current,22,y+51,w-44,limit,19)
+        self:hit(0,y,w,used+70,history)
+        y=y+used+70
+    end
+    if #links>0 then
+        self:line(y)
+        local per=max(1,floor((bottom-y-46)/49))
+        self.count=math.ceil(#links/per)
+        self.linkpage=min(self.linkpage or 1,self.count)
+        local label=self.count>1 and ("Связи  ·  "..self.linkpage.." из "..self.count) or "Связи"
+        self:text(label,22,y+10,w-44,32,19,true)
+        y=y+46
+        local height=min(55,(bottom-y)/per)
+        for n=1,per do
+            local row=links[(self.linkpage-1)*per+n]
+            if not row then break end
+            if n>1 then self:line(y) end
+            self:text(row.label,22,y,w*.61-25,height,18,true)
+            self:text(row.kind,w*.61,y,w*.39-59,height,16,false,"right")
+            if row.target then
+                self:icon("chevron.right",w-32,y+height/2,22)
+                self:hit(0,y,w,height,function() self:openPerson(row.target) end)
+            end
+            y=y+height
+        end
+    else self.count,self.linkpage=1,1 end
+    local pad=self.count>1 and 93 or 22
+    self:navigation(bottom,self.linkpage,"",nil)
+    local half=w/2
+    self:rect(half,bottom+9,1,37,BB.COLOR_GRAY_9)
+    self:text("История",pad,bottom,half-pad,55,17,true,"center")
+    self:text("Спросить ИИ",half,bottom,half-pad,55,17,true,"center")
+    self:hit(pad,bottom,half-pad,55,history)
+    self:hit(half,bottom,half-pad,55,function() self.owner:ask(p) end)
+end
+function Panel:build()
+    self:clearLayout()
+    self:header()
+    if self.person then self:card() else self:list() end
+end
+return Panel

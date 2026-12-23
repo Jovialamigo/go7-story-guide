@@ -1,0 +1,35 @@
+#!/bin/sh
+# Offline checks only. The optional KOReader integration uses a synthetic EPUB.
+set -eu
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+python3 -B tests/check_mac.py
+for file in koreader/plugins/go7story.koplugin/*.lua; do
+    GO7_LUA="$file" luajit -e 'assert(loadfile(os.getenv("GO7_LUA")))'
+done
+luajit tests/names.lua "$work"
+luajit tests/wifi.lua
+export LUA_PATH="./mac/lua/?.lua;;"
+luajit tests/ai.lua "${KOREADER_SRC:-$work}"
+python3 -B tests/sample.py "$work/sample.epub"
+./skill/go7-story-guide/scripts/go7 plan "$work/sample.epub" --json
+if [ -z "${KOREADER_SRC:-}" ]; then
+    echo "Set KOREADER_SRC for the extra SHA-256, cache and reader UI tests."
+    exit 0
+fi
+luajit tests/resume.lua "$KOREADER_SRC" "$work"
+PYTHONPATH=tests python3 -B - "$work" <<'PY'
+from check_mac import MacTests, export
+from pathlib import Path
+import shutil, sys
+work = Path(sys.argv[1])
+case = MacTests()
+case.setUp()
+try:
+    shutil.copyfile(case.epub, work / "sample.epub")
+    export(case.book, case.compile(), work)
+finally:
+    case.doCleanups()
+PY
+luajit tests/reader.lua "$KOREADER_SRC" "$work/sample.epub" "$work/koreader" demo "Две станции.go7.json"

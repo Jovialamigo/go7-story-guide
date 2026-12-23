@@ -1,0 +1,157 @@
+local Container=require("ui/widget/container/widgetcontainer")
+local UI=require("ui/uimanager")
+local Dispatcher=require("dispatcher")
+local Storage=require("datastorage")
+local Info=require("ui/widget/infomessage")
+local ScreenGuide=require("go7story_screen")
+local lfs=require("libs/libkoreader-lfs")
+local core=require("go7story_core")
+local Ask=require("go7story_ask")
+local Guide=Container:extend{name="go7story",is_doc_only=true}
+local title="Справочник книги"
+local resumeTitle=require("go7story_resume").title
+local messages={
+    edition="Файл справочника относится к другому изданию EPUB.",
+    anchor="Не удалось проверить позиции в этой вёрстке EPUB. Справочник скрыт.",
+    position="Позиция чтения ещё не установилась. Дождитесь окончания синхронизации.",
+    format="Справочник повреждён или создан другой версией программы.",
+    size="Пустой или слишком большой справочник.",
+    missing="Скопируйте JSON для этого EPUB в папку koreader/storyguides.",
+    duplicate="Для этого издания найдено несколько справочников. Оставьте один файл .go7.json в папке koreader/storyguides.",
+}
+local function info(text)
+    UI:show(Info:new{text=text,timeout=4})
+end
+function Guide:onDispatcherRegisterActions()
+    Dispatcher:registerAction("go7story_open",{category="none",event="Go7Story",title=title,reader=true,rolling=true})
+    Dispatcher:registerAction("go7story_resume",{category="none",event="Go7StoryResume",title=resumeTitle,reader=true,rolling=true})
+    Dispatcher:registerAction("go7story_recap",{category="none",event="Go7Recap",title="Что произошло в книге",reader=true,rolling=true})
+    Dispatcher:registerAction("go7story_ask",{category="none",event="Go7StoryAsk",title="Задать вопрос ИИ о книге",reader=true,rolling=true})
+end
+function Guide:init()
+    self:onDispatcherRegisterActions()
+    self.ui.menu:registerToMainMenu(self)
+    if self.ui.highlight then
+        self.ui.highlight:addToHighlightDialog("go7story",function(reader)
+            return {text="Кто это?",show_in_highlight_dialog_func=function()
+                return self.ui.document and self.ui.document.file:lower():match("%.epub$")~=nil
+            end,callback=function()
+                local text=reader.selected_text and reader.selected_text.text
+                reader:onClose()
+                if text then self:open(text) end
+            end}
+        end)
+    end
+end
+function Guide:addToMainMenu(items)
+    items.go7story_resume={text=resumeTitle,sorting_hint="tools",callback=function() self:onGo7StoryResume() end}
+    items.go7story={text=title,sorting_hint="tools",callback=function() self:open() end}
+end
+function Guide:onGo7Story() self:open(); return true end
+function Guide:onGo7Recap() self:open(nil,false,true); return true end
+
+function Guide:onGo7StoryResume()
+    if not self.askjob and not pcall(Ask.resume,self) then
+        Ask.cancel(self)
+        info("Не удалось проверить границы прочитанного текста.")
+    end
+    return true
+end
+function Guide:onGo7StoryAsk()
+    self:open(nil,false,false,true)
+    return true
+end
+function Guide:ask(person)
+    Ask.open(self,person)
+end
+
+function Guide:track(widget)
+    self.dialogs=self.dialogs or {}
+    local close=widget.onCloseWidget
+    widget.onCloseWidget=function(w,...)
+        self.dialogs[w]=nil
+        if close then return close(w,...) end
+    end
+    self.dialogs[widget]=true
+    UI:show(widget)
+end
+function Guide:dismiss()
+    Ask.cancel(self)
+    if self.dialogs then
+        local open={}
+        for w in pairs(self.dialogs) do open[#open+1]=w end
+        for _,w in ipairs(open) do UI:close(w) end
+    end
+end
+function Guide:onCloseDocument()
+    self:dismiss()
+    self.cache=nil
+end
+Guide.onPageUpdate=Guide.dismiss
+Guide.onPosUpdate=Guide.dismiss
+Guide.onSuspend=Guide.onCloseDocument
+Guide.onDocumentRerendered=Guide.onCloseDocument
+
+local function stamp(path)
+    local s=lfs.attributes(path)
+    if s then return table.concat({s.size,s.modification,s.change or 0,s.ino or 0},"/") end
+end
+function Guide:read()
+    local doc=self.ui.document
+    local id=stamp(doc.file)
+    if not id then return nil,"edition" end
+    local c=self.cache
+    if not c or c.doc~=doc or c.book~=id or c.file~=doc.file then
+        local hash=core.digest(doc.file)
+        c={doc=doc,file=doc.file,book=id,sha=hash}
+        self.cache=c
+    end
+    local dir=Storage:getDataDir().."/storyguides"
+    local revision=stamp(dir)
+    if not c.data or c.revision~=revision or stamp(c.path)~=c.stamp then
+        local path,why=core.locate(dir,c.sha,lfs)
+        if not path then c.data=nil;return nil,why end
+        local changed=stamp(path)
+        if not changed then c.data=nil;return nil,"missing" end
+        if not c.data or path~=c.path or changed~=c.stamp then
+            c.data=nil
+            local data,err=core.load(path,c.sha,doc)
+            if not data then return nil,err end
+            c.path,c.data,c.stamp=path,data,changed
+        end
+        c.revision=revision
+    end
+    return c.data
+end
+
+function Guide:display(query,done,recap,ask)
+    local doc=self.ui.document
+    if not doc or not self.ui.rolling or not doc.file:lower():match("%.epub$") then
+        return info("Справочник доступен внутри книги EPUB.")
+    end
+    local g,err=self:read()
+    if not g then return info(messages[err] or messages.format) end
+    local xp,page=core.position(doc,self.ui.rolling)
+    if not xp then return info(messages.position) end
+    local view,why=core.visible(g,doc,xp,done)
+    if not view then return info(messages[why]) end
+    if ask then return self:ask() end
+    local finish=not done and g.steps[#g.steps].xp=="@end" and page==doc:getPageCount()
+    if #view.people==0 and #view.history==0 and not finish then
+        return info("До начала этой страницы ещё нет завершённых эпизодов.")
+    end
+    local matches=query and core.find(view,query)
+    if matches and #matches==0 then return info("В прочитанных фрагментах такого имени пока нет.") end
+    local props=self.ui.doc_props or (doc.getProps and doc:getProps()) or {}
+    local book=props.title or doc.file:match("([^/]+)%.[^%.]+$") or title
+    local screen=ScreenGuide:new{
+        owner=self,view=view,book=book,page=page,total=doc:getPageCount(),
+        finish=finish,selection=matches,query=query,recap=recap,
+    }
+    self:track(screen)
+    if recap and #view.history>0 then screen:episode(#view.history,true) end
+end
+function Guide:open(...)
+    if not pcall(self.display,self,...) then info(messages.format) end
+end
+return Guide

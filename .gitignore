@@ -1,0 +1,37 @@
+# Books, reading data and intermediate results
+*.epub
+*.fb2
+*.mobi
+*.pdf
+*.sdr/
+*.go7.json
+*.sqlite*
+*.db
+*.log
+*.json
+*.jsonl
+answers/
+draft/
+output/
+outputs/
+comparison/
+work/
+storyguides/
+
+# Credentials and machine-specific files
+.env*
+*.key
+*.pem
+*.p12
+.zshrc
+.DS_Store
+._*
+__pycache__/
+*.py[cod]
+.venv/
+.swiftpm/
+.build/
+*.app/
+*.zip
+build/
+dist/

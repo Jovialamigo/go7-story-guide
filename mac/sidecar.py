@@ -1,0 +1,111 @@
+"""Generate dated, ready-to-read updates. No source paragraphs or model logs."""
+import hashlib
+from pathlib import Path
+import tempfile,os,re,unicodedata,json
+from generate import render
+from codex_client import encode
+
+HERE=Path(__file__).resolve().parent
+MAX=16*1024*1024
+
+def filename_part(value,limit):
+    value=unicodedata.normalize('NFC',value)
+    value=re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+',' ',value)
+    value=' '.join(value.split()).strip(' .')
+    return value.encode('utf-8')[:limit].decode('utf-8','ignore').rstrip(' .')
+
+def guide_path(book,output):
+    """Keep title and author readable even when distinct editions share metadata."""
+    directory=output.expanduser().resolve()/'koreader'/'storyguides'
+    title=filename_part(book.title,135) or 'Книга'
+    author=filename_part(book.author,75)
+    stem=title+' — '+author if author and author.casefold() not in title.casefold() else title
+    for n in range(1,10001):
+        suffix='' if n==1 else f' ({n})'
+        path=directory/(stem+suffix+'.go7.json')
+        if path.is_symlink():continue
+        if not path.exists():return path
+        if not path.is_file() or path.stat().st_size>MAX:continue
+        try:
+            data=json.loads(path.read_bytes())
+        except (ValueError,RecursionError):
+            continue
+        if isinstance(data,dict) and data.get('format')=='go7.story' and data.get('sha256')==book.id:
+            return path
+    raise ValueError('Слишком много одноимённых справочников')
+
+def pack(book,spec,review=None):
+    g=spec['guide']
+    if g['text_id']!=book.id or g.get('language')!='ru':
+        raise ValueError('Требуется русский справочник для этого EPUB')
+    points=[dict(xp=x,index=i,track=True) for x,i in zip(g['spots'],spec['indices'])]
+    last={}
+    timeline=[]
+    steps=[]
+    # Memory on the Mac is bounded even when the book has hundreds of sections.
+    for offset in range(0,len(points),8):
+        batch=points[offset:offset+8]
+        views=render(spec,HERE,batch)
+        for point,view in zip(batch,views):
+            at=len(steps)+1
+            if view['limit']!=at:raise ValueError('Позиции справочника расходятся с текстом')
+            data=view['data']
+            events=[e['significance'] for e in data.get('timeline',[])]
+            if events[:len(timeline)]!=timeline:raise ValueError('Изменился закрытый эпизод')
+            fresh=events[len(timeline):]
+            if len(fresh)>1:raise ValueError('Несколько пересказов в одной позиции')
+            timeline=events
+            changes=[]
+            order=[]
+            for card in data.get('characters',[]):
+                pid=card.get('origin')
+                if not pid or pid in order:raise ValueError('Неоднозначная карточка в справочнике')
+                order.append(pid)
+                memo=card.get('memory') or {}
+                now=memo.get('current') or {}
+                def fact(f):
+                    if not 0<f['through']<=at:raise ValueError('Будущий факт в карточке')
+                    return [f.get('section',''),f['text'],f.get('category','')]
+                item=dict(id=pid,name=card['name'],terms=card.get('terms',[]),
+                          aliases=card.get('aliases',[]),role=memo.get('role',''),
+                          current=now.get('text','') if memo else card['description'],
+                          links=card.get('connections',[]),
+                          highlights=[fact(f) for f in memo.get('highlights',[])],
+                          history=[fact(f) for f in memo.get('more',[])])
+                if now and now['through']>at:raise ValueError('Обновление опережает позицию')
+                if last.get(pid)!=item:
+                    changes.append(item)
+                    last[pid]=item
+            if set(last)!=set(order):raise ValueError('Пропала ранее опубликованная карточка')
+            step=dict(xp=point['xp'],changes=changes,order=order)
+            if fresh:
+                rec=next(r for r in g['summaries'] if r['through']==at and r['text']==fresh[0])
+                step.update(recap=fresh[0],section=rec.get('section') or f'Эпизод {len(events)}')
+            steps.append(step)
+    if not steps or not timeline:raise ValueError('Нет доступных пересказов')
+    if len(timeline)!=len(g['summaries']):
+        print(f"Защита имён скрыла пересказов: {len(g['summaries'])-len(timeline)}")
+    if spec.get('story'):
+        from narrative import publish
+        publish(book,spec,steps,review if review is not None else [])
+    return dict(format='go7.story',version=1,sha256=book.id,steps=steps)
+
+def export(book,spec,output,review_path=None):
+    review=list(spec.get('story_review',[]))
+    package=pack(book,spec,review)
+    if review_path:
+        from generate import write
+        write(review_path,review)
+    if 'story' in spec:
+        print('Сюжетные записи ·',sum(len(s.get('story',[])) for s in package['steps']),
+              '· отклонено',len(review))
+    raw=encode(package).encode('utf-8')
+    if len(raw)>MAX:raise ValueError('Справочник больше 16 МиБ. Сократите диапазон.')
+    path=guide_path(book,output)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
+        f.write(raw)
+    os.replace(f.name,path)
+    print(f"Готово · {len(package['steps'][-1]['order'])} карточек · {sum('recap' in s for s in package['steps'])} пересказов · {len(raw)//1024} КиБ")
+    print(path)
+    return path

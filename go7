@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd_path=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+exec python3 -B "$cd_path/mac/go7.py" "$@"

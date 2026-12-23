@@ -1,0 +1,142 @@
+"""Small reproducible Codex trials, isolated from deployable book builds."""
+from copy import copy
+from collections import Counter
+import json,re,time,subprocess
+from pipeline import generate
+from sidecar import export
+
+ALIASES={'flash':'deepseek-flash','luna':'gpt-6-luna','sol':'gpt-6.2-sol','terra':'gpt-6.1-terra'}
+
+def model_id(value):
+    name=ALIASES.get(value.lower(),value)
+    if 'deepseek' in name.lower() and name!='deepseek-flash':
+        raise ValueError('Из моделей DeepSeek доступна только Flash')
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,120}',name):
+        raise ValueError('Укажите короткое имя или идентификатор модели Codex')
+    return name
+
+def load(path):
+    return json.loads(path.read_text(encoding='utf-8'))
+
+def canonical(name):
+    return ' '.join(name.casefold().replace('ё','е').split())
+
+def alias_scores(doc,ref,count):
+    cards,reference={},{}
+    result=[]
+    for i in range(count):
+        for state,data in ((cards,doc),(reference,ref)):
+            for c in data['steps'][i]['changes']:
+                state[c['id']]=(canonical(c['name']),{canonical(alias) for alias in c['aliases']})
+        def pairs(state):
+            return {(name,alias) for name,aliases in state.values() for alias in aliases}
+        gold,found=pairs(reference),pairs(cards)
+        names={name for name,_ in cards.values()}
+        possible={alias for _,alias in gold} & names - {name for name,_ in reference.values()}
+        result.append(dict(expected=len(gold),matched=len(gold&found),
+                           missing=sorted(gold-found),extra=sorted(found-gold),
+                           possible_separate_cards=sorted(possible)))
+    return result
+
+def names_by_step(doc,sha,anchors):
+    if not isinstance(doc,dict) or not isinstance(doc.get('steps'),list) or doc.get('format')!='go7.story' or doc.get('version')!=1 or doc.get('sha256')!=sha:
+        raise ValueError('Для сравнения нужен .go7.json от того же EPUB')
+    steps=doc['steps'][:len(anchors)]
+    if not anchors or [s['xp'] for s in steps]!=anchors:
+        raise ValueError('Границы эпизодов расходятся. Проверьте --window, --start и эталон.')
+    names={}
+    result=[]
+    for step in steps:
+        for c in step['changes']:
+            names[c['id']]=canonical(c['name'])
+        result.append([names[k] for k in step['order']])
+    return result
+
+def score(rows,ref):
+    if not rows or len(rows)!=len(ref):raise ValueError('Нет сопоставимых эпизодов')
+    found,expected=set(rows[-1]),set(ref[-1])
+    early=set()
+    for i,(current,gold) in enumerate(zip(rows,ref)):
+        early.update((set(current)-set(gold)) & expected)
+    return dict(matched=len(found & expected),reference=len(expected),missing=sorted(expected-found),
+                extra=sorted(found-expected),early=sorted(early))
+
+def compare(book,args,groups,ends):
+    from generate import write
+    models=list(dict.fromkeys(map(model_id,args.models or ['sol','terra'])))
+    if len(models)<2:raise ValueError('Выберите минимум две разные модели')
+    if args.samples<1:raise ValueError('--samples должен быть положительным')
+    groups=groups[:args.samples]
+    ends=ends.intersection(g[-1].key for g in groups)
+    anchors=[book.blocks[book.index[g[-1].key]+1].xp for g in groups]
+    gold=load(args.reference.expanduser()) if args.reference else None
+    ref=names_by_step(gold,book.id,anchors) if args.reference else None
+    root=(args.output or args.epub.parent/'comparison').expanduser().resolve()/book.id
+    root.mkdir(exist_ok=True,parents=True)
+    stats=[]
+    details=[['Содержит спойлеры. Не копируйте этот файл на BOOX.'] for _ in groups]
+    effort=('Flash без рассуждений' if 'deepseek-flash' in models else '')
+    if any(n!='deepseek-flash' for n in models):effort=('Codex '+args.effort+' · '+effort).rstrip(' ·')
+    header=[f'# Сравнение моделей · {len(groups)} эп.', '',
+            f'EPUB `{book.id}` · {effort} · окно {args.window} · отбор фактов локальный',
+            '', 'Время включает экспорт. При попаданиях в кеш скорость сравнивать нельзя.',
+            'Совпадения считаются по именам на последней границе с учётом ё/е. Раннее имя требует проверки. Это не оценка правильности текста.',
+            '', '| Модель | с | Запросы / кеш | Карточки | Пересказы | На проверку | Совпало | Сверх эталона | Раньше | Псевдонимы | Возможные дубли |',
+            '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
+    failures=[]
+    print('Проба',len(groups),'эп. ·',len(groups)*len(models)*3,'базовых запросов без кеша',flush=True)
+    for name in models:
+        a=copy(args)
+        a.model=name
+        a.local_picks=True
+        work=args.work.expanduser()/'comparison'/name/'work'/book.id
+        print('Сравнение',name,work,flush=True)
+        started=time.monotonic()
+        try:
+            spec=generate(book,a,work,groups,ends)
+            doc=load(export(book,spec,root/name,work/'story-review.json'))
+            elapsed=round(time.monotonic()-started,2)
+            rows=names_by_step(doc,book.id,anchors)
+            metric=score(rows,ref) if ref else {}
+            aliases=alias_scores(doc,gold,len(groups)) if ref else []
+            queued=len(load(work/'draft'/'queue.json'))
+            summaries=sum(bool(s.get('recap')) for s in doc['steps'])
+            stat=dict(model=name,seconds=elapsed,new=a.calls,cached=a.hits,cards=len(rows[-1]),
+                      recaps=summaries,queue=queued,**metric)
+            stat['story']=sum(len(s.get('story',[])) for s in doc['steps'])
+            stat['story_rejected']=len(load(work/'story-review.json'))
+            stat['steps']=[]
+            for i,step in enumerate(doc['steps']):
+                duplicates=[n for n,count in Counter(rows[i]).items() if count>1]
+                stat['steps'].append(dict(cards=len(rows[i]),duplicates=duplicates,
+                    **(score(rows[:i+1],ref[:i+1]) if ref else {})))
+                if ref:stat['steps'][-1]['aliases']=aliases[i]
+                detail=details[i]
+                detail.extend(['',name,step.get('recap','Пересказ скрыт')])
+                for item in step.get('story',[]):
+                    label={'motive':'Мотив','thread':'Открытая линия','resolve':'Завершение','cause':'Причина'}[item['kind']]
+                    effect=' → '+item['effect'] if item.get('effect') else ''
+                    detail.append('  '+label+' · '+item['id']+' · '+item.get('text','снята запись '+item.get('prior',''))+effect)
+                for c in step['changes']:
+                    alias_text=', '.join(c['aliases'])
+                    label=c['name']+(' ('+alias_text+')' if alias_text else '')
+                    detail.append('  '+label+' — '+c['role']+' '+c['current'])
+            stats.append(stat)
+            scored=f"{metric['matched']}/{metric['reference']} | {len(metric['extra'])} | {len(metric['early'])}" if ref else '— | — | —'
+            if ref:
+                al=aliases[-1]
+                scored+=f" | {al['matched']}/{al['expected']} | {len(al['possible_separate_cards'])}"
+            else:scored+=' | — | —'
+            header.append(f'| {name} | {elapsed} | {a.calls} / {a.hits} | {len(rows[-1])} | {summaries}/{len(groups)} | {queued} | {scored} |')
+        except (RuntimeError,ValueError,OSError,KeyError,subprocess.CalledProcessError) as err:
+            failures.append(name+' — '+str(err))
+            print(failures[-1],flush=True)
+    header.extend(['','Количество карточек и размер очереди сами по себе не измеряют качество.',
+                   'В comparison.json есть метрики по эпизодам. В review.txt есть пересказы и изменения карточек по моделям. Оба файла могут раскрыть сюжет.',*failures])
+    (root/'review.txt').write_text('\n\n'.join('Эпизод '+str(i)+'\n'+'\n'.join(lines)
+                                    for i,lines in enumerate(details,1)),encoding='utf-8')
+    write(root/'comparison.json',dict(sha256=book.id,anchors=anchors,effort=args.effort,window=args.window,
+                                      deep=args.deep,models=stats,errors=failures))
+    (root/'comparison.md').write_text('\n'.join(header)+'\n',encoding='utf-8')
+    print(root/'comparison.md')
+    if failures:raise RuntimeError('Сравнение завершено частично. См. comparison.md.')
