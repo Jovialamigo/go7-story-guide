@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
-for base in "${GO7_HOME:-}" "$here/../generator" "$here/../../.." "$HOME/Applications/GO7 Story Guide.app/Contents/Resources" "/Applications/GO7 Story Guide.app/Contents/Resources"; do
+for base in "${GO7_HOME:-}" "$here/../generator" "$here/../../.." "$HOME/Applications/Story Guide.app/Contents/Resources" "/Applications/Story Guide.app/Contents/Resources" "$HOME/Applications/GO7 Story Guide.app/Contents/Resources" "/Applications/GO7 Story Guide.app/Contents/Resources"; do
     if [ -n "$base" ] && [ -x "$base/go7" ] && [ -f "$base/mac/go7.py" ]; then
         exec "$base/go7" "$@"
     fi

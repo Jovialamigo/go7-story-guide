@@ -255,10 +255,11 @@ struct MainView: View {
         VStack(alignment:.leading,spacing:18) {
             VStack(alignment:.leading,spacing:18) {
                 HStack(spacing:14) {
-                    Image(systemName:"book.pages.fill").font(.system(size:30)).foregroundStyle(accent)
+                    Image(nsImage: NSApplication.shared.applicationIconImage)
+                        .resizable().scaledToFit().frame(width:52,height:52).accessibilityHidden(true)
                     VStack(alignment:.leading,spacing:4) {
                         Text(s.plan?.title ?? s.book?.lastPathComponent ?? "Выберите книгу").font(.title2.bold()).lineLimit(1)
-                        Text(s.book?.lastPathComponent ?? "EPUB для KOReader на BOOX").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Text(s.book?.lastPathComponent ?? "EPUB для KOReader").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer()
                     Button(s.book == nil ? "Выбрать EPUB…" : "Сменить книгу…") {s.choose()}
@@ -430,7 +431,7 @@ struct RangeView: View {
 @main struct StoryGuide: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     var body: some Scene {
-        Window("GO7 Story Guide",id:"main") {
+        Window("Story Guide",id:"main") {
             MainView(s:delegate.session)
         }.windowResizability(.contentSize)
     }

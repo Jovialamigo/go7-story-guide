@@ -75,7 +75,7 @@ def compare(book,args,groups,ends):
     root=(args.output or args.epub.parent/'comparison').expanduser().resolve()/book.id
     root.mkdir(exist_ok=True,parents=True)
     stats=[]
-    details=[['Содержит спойлеры. Не копируйте этот файл на BOOX.'] for _ in groups]
+    details=[['Содержит спойлеры. Не копируйте этот файл на ридер.'] for _ in groups]
     effort=('Flash без рассуждений' if 'deepseek-flash' in models else '')
     if any(n!='deepseek-flash' for n in models):effort=('Codex '+args.effort+' · '+effort).rstrip(' ·')
     header=[f'# Сравнение моделей · {len(groups)} эп.', '',

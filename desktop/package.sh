@@ -5,9 +5,9 @@ cd "$(dirname "$0")/.."
 dest=${1:-dist}
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd)
-mac="GO7-Story-Guide-Mac-$(uname -m).zip"
-skill=go7-story-guide-skill.zip
-plugin=GO7-Story-Plugin.zip
+mac="Story-Guide-Mac-$(uname -m).zip"
+skill=Story-Guide-Skill.zip
+plugin=Story-Guide-KOReader.zip
 for name in "$mac" "$skill" "$plugin" SHA256SUMS; do
     if [ -e "$dest/$name" ]; then
         echo "Уже существует $dest/$name. Выбери другую папку." >&2
@@ -21,7 +21,9 @@ git archive --format=tar --output="$work/code.tar" HEAD -- go7 mac skill desktop
 cd "$work"
 tar -xf code.tar
 ./desktop/build.sh "$work"
-app="GO7 Story Guide.app"
+app="Story Guide.app"
+cmp desktop/art/StoryGuide.icns "$app/Contents/Resources/StoryGuide.icns"
+test "$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")" = StoryGuide.icns
 gen=skill/go7-story-guide/generator
 mkdir -p "$gen"
 cp -R go7 mac LICENSE MAC.md "$gen/"

@@ -142,7 +142,7 @@ def main():
                 included=groups[0][0].doc<=n<=groups[-1][-1].doc
                 if blocks or b.titles.get(n):print('+' if included else '-',n,len(blocks),b.titles.get(n,'')[:64])
             print('Границы',', '.join(g[-1].key for g in groups))
-            print('Для BOOX',guide_path(b,output))
+            print('Для KOReader',guide_path(b,output))
             print('Базовых запросов без кеша',len(groups)*(4 if a.world else 3),'+ отбор фактов и дополнительные проверки.')
             return
         work=a.work.expanduser()/b.id

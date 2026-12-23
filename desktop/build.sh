@@ -5,7 +5,7 @@ dest="${1:-dist}"
 mkdir -p "$dest"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-app="$work/GO7 Story Guide.app"
+app="$work/Story Guide.app"
 contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
 cat > "$contents/Info.plist" <<'PLIST'
@@ -14,10 +14,12 @@ cat > "$contents/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>StoryGuide</string>
 <key>CFBundleIdentifier</key><string>local.go7.storyguide</string>
-<key>CFBundleName</key><string>GO7 Story Guide</string>
+<key>CFBundleDisplayName</key><string>Story Guide</string>
+<key>CFBundleIconFile</key><string>StoryGuide.icns</string>
+<key>CFBundleName</key><string>Story Guide</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>3</string>
-<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>1.2.1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
@@ -32,12 +34,14 @@ for path in [Path('go7'),Path('MAC.md'),Path('LICENSE'),*Path('mac').rglob('*')]
     dest.parent.mkdir(parents=True,exist_ok=True)
     shutil.copy2(path,dest)
 PY
+cp desktop/art/StoryGuide.icns "$contents/Resources/"
+plutil -lint "$contents/Info.plist"
 swiftc -parse-as-library -swift-version 5 -target "$(uname -m)-apple-macosx14.0" desktop/StoryGuide.swift -o "$contents/MacOS/StoryGuide"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-if [ -e "$dest/GO7 Story Guide.app" ]; then
-    echo "Выбери другую папку сборки. В $dest уже есть GO7 Story Guide.app." >&2
+if [ -e "$dest/Story Guide.app" ]; then
+    echo "Выбери другую папку сборки. В $dest уже есть Story Guide.app." >&2
     exit 1
 fi
-ditto "$app" "$dest/GO7 Story Guide.app"
-codesign --verify --strict "$dest/GO7 Story Guide.app"
+ditto "$app" "$dest/Story Guide.app"
+codesign --verify --strict "$dest/Story Guide.app"

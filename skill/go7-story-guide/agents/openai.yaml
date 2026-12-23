@@ -1,4 +1,4 @@
 interface:
-  display_name: "GO7 Story Guide"
-  short_description: "Справочники EPUB для BOOX и сравнение моделей"
+  display_name: "Story Guide"
+  short_description: "Справочники EPUB для KOReader и сравнение моделей"
   default_prompt: "Используй $go7-story-guide, чтобы проверить план разметки EPUB и предложить модель для сборки без спойлеров."

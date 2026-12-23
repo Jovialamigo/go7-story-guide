@@ -17,7 +17,7 @@ def filename_part(value,limit):
 def guide_path(book,output):
     """Keep title and author readable even when distinct editions share metadata."""
     directory=output.expanduser().resolve()/'koreader'/'storyguides'
-    # BOOX uses the digest even after a manual rename. Do not create a duplicate.
+    # KOReader uses the digest even after a manual rename. Do not create a duplicate.
     matches=[]
     for path in directory.glob('*.go7.json'):
         if (path.name.startswith('.') or path.is_symlink() or not path.is_file()
