@@ -164,7 +164,7 @@ local function sources(view,fragments,level)
     end
     return rows,#extra>0 or outcome~=nil or #world>0
 end
-function M.collect(g,doc,xp,page,depth)
+function M.collect(g,doc,xp,page,depth,profile)
     depth=depth or "standard"
     local level=assert(levels[depth])
     local limit=boundary(doc,xp,page)
@@ -209,8 +209,8 @@ function M.collect(g,doc,xp,page,depth)
     if has_story then
         -- Check actual escaped UTF-8 bytes. Drop background before sacrificing
         -- the last page. Do this before preview, identity and citation checks.
-        local api=require("go7story_deepseek")
-        while #api.payload(ctx,rows)>30000 do
+        local api=require("go7story_api")
+        while #api.payload(ctx,rows,profile)>30000 do
             local recap,background,outcome
             for i,r in ipairs(rows) do
                 if r.kind=="resolve" then outcome=i;break end
@@ -233,8 +233,9 @@ end
 
 -- Cache only a validated answer and a digest. Never store source pages,
 -- prompts, keys, titles, or raw positions. One bounded app-private file.
-function M.identity(sha,xp,ctx,rows)
-    local inputs={"go7.resume.v3","deepseek-flash",ctx.depth,sha,xp,ctx.limit,ctx.page}
+function M.identity(sha,xp,ctx,rows,profile)
+    local model=(profile or require("go7story_providers").default).model
+    local inputs={"go7.resume.v3",model,ctx.depth,sha,xp,ctx.limit,ctx.page}
     for _,r in ipairs(rows) do inputs[#inputs+1]={r.kind,r.label,r.text} end
     return require("ffi/sha2").sha256(json.encode(inputs))
 end

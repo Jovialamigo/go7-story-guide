@@ -1,7 +1,7 @@
 package.path="koreader/plugins/go7story.koplugin/?.lua;"..arg[1].."/?.lua;"..arg[1].."/common/?.lua;"..package.path
 local core=require("go7story_core")
 local R=require("go7story_resume")
-local api=require("go7story_deepseek")
+local api=require("go7story_api")
 local json=require("dkjson")
 local key=require("go7story_key")
 local tmp=assert(arg[2],"pass a private temporary directory")
@@ -193,6 +193,13 @@ local id=R.identity("sha",xp(165),ctx,rows)
 assert(not R.cached(id))
 assert(R.store(id,encoded))
 assert(R.cached(id)==encoded)
+local idsByModel={}
+for _,model in ipairs(require("go7story_providers").choices) do
+    local mid=R.identity("sha",xp(165),ctx,rows,model)
+    assert(not idsByModel[mid])
+    idsByModel[mid]=true
+    if model.id=="deepseek" then assert(mid==id) else assert(not R.cached(mid)) end
+end
 assert(not R.cached(R.identity("different",xp(165),ctx,rows)))
 assert(not R.cached(R.identity("sha",xp(164),ctx,rows)))
 local ctx2,rows2=R.collect(g,doc,xp(165),16)

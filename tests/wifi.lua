@@ -27,9 +27,11 @@ end
 package.loaded["ui/uimanager"]=ui
 package.loaded.go7story_context={}
 package.loaded.go7story_core={position=function() return "xp",s.page end}
-package.loaded.go7story_key={get=function() return "test" end}
-package.loaded.go7story_deepseek={payload=function()return "{}" end,request=function()
-    assert(s.network)
+package.loaded.go7story_key={get=function(id) return "fixture-"..id end}
+package.loaded.go7story_api={payload=function(_,_,profile)return profile.model end,
+    request=function(token,body,_,_,profile)
+    assert(s.network and token=="fixture-"..profile.id and body==profile.model)
+    s.recipient=profile
     s.send=s.send+1
     return s.response
 end}
@@ -115,9 +117,20 @@ for _,options in ipairs({{denied=true},{missing=true},{demand=false},{loan=true,
     preview(options);drain()
     assert(s.send==0 and s.finishes==0 and s.loans==0)
 end
+for _,p in ipairs(require("go7story_providers").choices) do
+    G_reader_settings={readSetting=function() return p.model end}
+    preview()
+    s.network=true
+    finished(1)
+    assert(s.recipient==p and s.dialog.title:find(p.label,1,true))
+end
+G_reader_settings=nil
 preview();finished(0);assert(s.now>=15)
 owner=preview();s.shown.buttons[1][1].callback();ask.cancel(owner);finished(0)
 preview();s.page=41;finished(0)
+preview();G_reader_settings={readSetting=function()return "gpt-5.4-mini" end}
+s.network=true;finished(0)
+G_reader_settings=nil
 preview();s.demand=false;finished(0)
 preview({response="http429"});s.network=true;finished(1)
 preview({noChild=true});s.network=true;finished(0)

@@ -15,40 +15,49 @@ local function location()
         local dir=require("ffi").string(ptr)
         e[0].ReleaseStringUTFChars(e,s,ptr)
         if dir:match("^/data/user/%d+/[%w_.]+/no_backup$") or dir:match("^/data/data/[%w_.]+/no_backup$") then
-            return dir.."/go7story-deepseek.key"
+            return dir
         end
     end)
 end
-function M.path()
+function M.directory()
     local ok,result=pcall(location)
     if ok then return result end
 end
-function M.valid(value)
-    return type(value)=="string" and #value>=16 and #value<=256 and value:match("^[%w_%-]+$")~=nil
+local files={deepseek="go7story-deepseek.key",openai="go7story-openai.key",anthropic="go7story-anthropic.key"}
+function M.path(id)
+    local file=files[id==nil and "deepseek" or id]
+    local dir=file and M.directory()
+    if dir then return dir.."/"..file end
 end
-local function read()
-    local path=M.path()
+function M.valid(value,id)
+    if type(value)~="string" then return false end
+    if value:match("^sk%-ant%-") and id~="anthropic" then return false end
+    if value:match("^sk%-proj%-") and id~="openai" then return false end
+    return #value>=16 and #value<=512 and value:match("^[%w_.%-]+$")~=nil
+end
+local function read(id)
+    local path=M.path(id)
     if not path then return nil,"unavailable" end
     local f,_,errno=io.open(path,"rb")
     if not f then return nil,errno==2 and "missing" or "unavailable" end
-    local value,err=f:read(257)
+    local value,err=f:read(513)
     f:close()
     if err then return nil,"unavailable" end
-    if M.valid(value) then return value,"saved" end
+    if M.valid(value,id) then return value,"saved" end
     return nil,"invalid"
 end
-function M.get()
-    return (read())
+function M.get(id)
+    return (read(id))
 end
-function M.status()
-    local _,state=read()
+function M.status(id)
+    local _,state=read(id)
     return state
 end
-function M.save(value)
-    local path=M.path()
+function M.save(value,id)
+    local path=M.path(id)
     if not path then return false end
     if value=="" then return os.remove(path) end
-    if not M.valid(value) then return false end
+    if not M.valid(value,id) then return false end
     local tmp=path..".new"
     local f=io.open(tmp,"wb")
     if not f then return false end

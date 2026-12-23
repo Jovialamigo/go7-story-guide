@@ -41,12 +41,13 @@ package.loaded["libs/libkoreader-lfs"]={}
 package.loaded.go7story_screen={}
 package.loaded.go7story_core={position=function()return "xp",2 end}
 package.loaded.go7story_context={}
-package.loaded.go7story_deepseek={request=function()error("network forbidden")end}
+package.loaded.go7story_api={request=function()error("network forbidden")end}
 package.loaded.go7story_wifi={start=function()error("Wi-Fi forbidden")end}
-local pref
+local pref,model
 G_reader_settings={}
-function G_reader_settings:readSetting(k)assert(k=="go7story_recap_depth");return pref end
+function G_reader_settings:readSetting(k)if k=="go7story_model" then return model end;assert(k=="go7story_recap_depth");return pref end
 function G_reader_settings:saveSetting(k,v)
+    if k=="go7story_model" then model=v;return end
     assert(k=="go7story_recap_depth" and (v=="recent" or v=="standard" or v=="long"))
     pref=v
 end
@@ -54,7 +55,7 @@ function G_reader_settings:delSetting(k)assert(k=="go7story_recap_depth");pref=n
 local key=require("go7story_key")
 local s=require("go7story_settings")
 local ask=require("go7story_ask")
-local temp=assert(arg[1]).."/fixture.key"
+local temp=assert(arg[1]).."/go7story-deepseek.key"
 local one,two=string.rep("x",24),string.rep("y",32)
 local Guide=dofile("koreader/plugins/go7story.koplugin/main.lua")
 assert(not Guide.is_doc_only)
@@ -66,12 +67,12 @@ local menu=assert(items.go7story_settings)
 assert(menu.sorting_hint=="setting" and not items.go7story and not items.go7story_resume)
 local open=menu.callback
 -- No shared-folder fallback when the native private directory is unavailable.
-key.path=function()return nil end
+key.directory=function()return nil end
 open()
 assert(#top().buttons==1 and top().title:find("Android"))
 press("Закрыть")
 assert(not key.save(one) and key.status()=="unavailable")
-key.path=function()return temp end
+key.directory=function()return arg[1] end
 open()
 assert(top().title:find("не задан"))
 press("Добавить")
@@ -100,6 +101,29 @@ assert(key.get()==two)
 -- Existing data is not changed by merely viewing preferences or restarting.
 press("Закрыть");open()
 assert(key.get()==two and key.status()=="saved")
+-- Credentials are isolated across services, shared by models of the same service.
+assert(key.path()==temp and not key.path("../other"))
+local secret="sk-proj-"..one
+local claude="sk-ant-"..two
+press("Модель");press("GPT-5.4 mini")
+assert(top().title:find("OpenAI") and top().title:find("не задан"))
+press("Добавить");top().input=claude;press("Сохранить")
+assert(not key.get("openai") and top().keyboard)
+top().input=secret;press("Сохранить")
+press("Модель");press("GPT-5.4 nano")
+assert(key.get("openai")==secret and key.get()==two and top().title:find("сохранён"))
+press("Модель");press("Haiku")
+assert(not key.get("anthropic") and top().title:find("не задан"))
+press("Добавить");top().input=claude;press("Сохранить")
+press("Закрыть");open()
+assert(top().title:find("Claude") and key.get("anthropic")==claude)
+press("Удалить ключ")
+local confirmation=top()
+confirmation.ok_callback();ui:close(confirmation)
+assert(key.get("openai")==secret and key.get()==two and not key.get("anthropic"))
+press("Закрыть");model="retired";open()
+assert(top().title:find("Выберите") and not require("go7story_providers").selected())
+press("Модель");press("DeepSeek")
 for _,pair in ipairs({{"Кратко","recent"},{"Стандартно","standard"},{"Подробно","long"},{"Авто",nil}}) do
     press("Пересказ");press(pair[1])
     assert(pref==pair[2] and s.depth({},2)==(pref or "standard"))
@@ -119,6 +143,14 @@ local function pending()
     return {owner=reader,doc=doc,page=2,xp="xp",epoch=reader.epoch,ctx={question="Вопрос?"},
         sources={{id=1,label="Карточка",text="Факт"}}}
 end
+model="gpt-5.4-mini"
+ask.preview(pending())
+assert(top().title:find("GPT-5.4 mini",1,true))
+model="claude-haiku-5-5"
+press("Отправить в OpenAI")
+assert(not reader.askjob and #active==1)
+reader:dismiss()
+model=nil
 ask.preview(pending());press("Отправить")
 top().input=two;press("Сохранить")
 assert(top().title:find("Источники") and #active==1 and not reader.askjob)
@@ -132,7 +164,7 @@ local t=pending()
 t.resume={title="Напомнить",valid=function() return true end}
 t.ctx.first,t.ctx.last=1,{section="Глава",text="Факт"}
 ask.preview(t);press("Напомнить");press("Отмена")
-assert(top().title=="Напомнить" and #active==1 and not reader.askjob)
+assert(top().title:find("Напомнить · DeepSeek Flash") and #active==1 and not reader.askjob)
 reader:dismiss()
 local f=assert(io.open(temp,"wb"));f:write("bad");f:close()
 assert(key.status()=="invalid" and not key.get())

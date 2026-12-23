@@ -4,7 +4,9 @@ local Info=require("ui/widget/infomessage")
 local Viewer=require("ui/widget/textviewer")
 local core=require("go7story_core")
 local context=require("go7story_context")
-local api=require("go7story_deepseek")
+local api=require("go7story_api")
+local providers=require("go7story_providers")
+local selectModel="Выберите модель в настройках Story Guide."
 local key=require("go7story_key")
 local settings=require("go7story_settings")
 local wifi=require("go7story_wifi")
@@ -13,6 +15,7 @@ local function note(text)
     UI:show(Info:new{text=text,timeout=4})
 end
 local function current(t)
+    if t.profile and t.profile~=providers.selected() then return false end
     local ui=t.owner.ui
     if not ui or t.doc~=ui.document or not ui.rolling then return false end
     local ok,x,p=pcall(core.position,t.doc,ui.rolling)
@@ -54,11 +57,12 @@ local function busy(t,text)
 end
 
 local errors={
-    expired="Время ожидания DeepSeek истекло.",
-    http401="Проверьте ключ DeepSeek.",http402="Недостаточно средств на балансе DeepSeek.",
-    http429="DeepSeek временно ограничил запросы.",invalid="Не удалось проверить ответ и его источники.",
+    expired="Время ожидания ответа истекло.",
+    http401="Проверьте ключ API.",http402="Недостаточно средств на балансе API.",
+    http429="Достигнут лимит запросов.",invalid="Не удалось проверить ответ и его источники.",
     unknown="Сведений для пересказа недостаточно.",
-    network="Не удалось установить защищённое соединение с DeepSeek.",
+    network="Не удалось установить защищённое соединение.",
+    http403="Проверьте доступ к выбранной модели.",http404="Модель недоступна для этого ключа.",
     proxy="Для запроса нужно прямое подключение без прокси.",
 }
 local wifiErrors={
@@ -76,7 +80,7 @@ local function fail(t,reason)
     closeBusy(t)
     if current(t) then
         M.preview(t)
-        note(wifiErrors[reason] or errors[reason] or "DeepSeek не вернул ответ. Проверьте подключение и ключ.")
+        note(wifiErrors[reason] or (t.profile.name.." · "..(errors[reason] or "Не удалось получить ответ. Проверьте доступ к модели.")))
     end
 end
 
@@ -84,7 +88,7 @@ end
 local function launch(t,token,body)
     local util=require("ffi/util")
     local pid,fd=util.runInSubProcess(function(_,out)
-        local ok,response=pcall(api.request,token,body,t.sources,t.ctx.resume)
+        local ok,response=pcall(api.request,token,body,t.sources,t.ctx.resume,t.profile)
         util.writeToFD(out,ok and response or "network",true)
     end,true)
     if not pid then return fail(t,"failed") end
@@ -115,20 +119,21 @@ local function launch(t,token,body)
         if response:sub(1,3)~="ok " then return fail(t,response) end
         closeBusy(t)
         if t.resume then return M.showResume(t,response:sub(4),true) end
-        t.owner:track(Viewer:new{title="DeepSeek · до стр. "..t.page,
+        t.owner:track(Viewer:new{title=t.profile.label.." · до стр. "..t.page,
             text=t.ctx.question.."\n\n"..response:sub(4),show_menu=false})
     end
     UI:scheduleIn(.2,poll)
 end
 
 local function submit(t)
-    if not current(t) or t.owner.askjob then return note("Позиция изменилась. Задайте вопрос заново.") end
-    local token=key.get()
+    if t.profile~=providers.selected() then return note("Модель изменилась. Откройте запрос заново.") end
+    if not current(t) or t.owner.askjob then return note("Позиция изменилась. Откройте запрос заново.") end
+    local token=key.get(t.profile.id)
     if not token then
         if t.preview then UI:close(t.preview);t.preview=nil end
-        return settings.editKey(t.owner,function() M.preview(t) end)
+        return settings.editKey(t.owner,function() M.preview(t) end,t.profile)
     end
-    local body=api.payload(t.ctx,t.sources)
+    local body=api.payload(t.ctx,t.sources,t.profile)
     if #body>30000 then return note("Слишком много текста для запроса.") end
     if t.preview then UI:close(t.preview);t.preview=nil end
     t.started=wifi.now()
@@ -159,6 +164,8 @@ local function submit(t)
 end
 
 function M.preview(t)
+    t.profile=t.profile or providers.selected()
+    if not t.profile then return note(selectModel) end
     if not current(t) then return end
     if t.resume then return M.resumePreview(t) end
     local lines={t.ctx.question}
@@ -167,13 +174,14 @@ function M.preview(t)
         lines[#lines+1]=row.id..". "..row.label.."\n"..row.text
     end
     local dialog
-    dialog=Viewer:new{title="Источники · до стр. "..t.page,text=table.concat(lines,"\n\n"),
+    dialog=Viewer:new{title="Источники · до стр. "..t.page.." · "..t.profile.label,text=table.concat(lines,"\n\n"),
         show_menu=false,buttons_table={{
             {text="Назад",callback=function()
                 UI:close(dialog)
                 M.open(t.owner,t.person,t.ctx.question)
             end},
-            {text="Отправить в DeepSeek",callback=function()
+            {text="Отправить в "..t.profile.name,callback=function()
+                if t.preview~=dialog or (t.owner.dialogs and not t.owner.dialogs[dialog]) then return end
                 submit(t)
             end},
         }}}
@@ -195,7 +203,9 @@ function M.prepare(owner,person,question)
     ctx.stop=g.stop
     ctx.limit=limit
     if ctx.first=="@end" then ctx.next=0 end
-    local t={owner=owner,epoch=owner.epoch,doc=doc,xp=xp,page=page,person=person,ctx=ctx,guide=g}
+    local profile=providers.selected()
+    if not profile then return note(selectModel) end
+    local t={profile=profile,owner=owner,epoch=owner.epoch,doc=doc,xp=xp,page=page,person=person,ctx=ctx,guide=g}
     busy(t,"Ищу факты и фрагменты до стр. "..page.."…")
     local function nextBatch()
         if owner.askjob~=t then return end
@@ -295,7 +305,7 @@ function M.resumePreview(t)
             submit(t)
         end}
     end
-    resumeDialog(t,t.resume.title,body,buttons)
+    resumeDialog(t,t.resume.title..(t.ctx.first and " · "..t.profile.label or ""),body,buttons)
 end
 function M.resume(owner)
     if owner.askjob then return end
@@ -309,13 +319,15 @@ function M.resume(owner)
     if not guide then return note("Нужен справочник для этого издания EPUB.") end
     if not xp then return note("Дождитесь окончания синхронизации.") end
     local depth=settings.depth(owner.ui,page)
-    local ctx,rows=resume.collect(guide,doc,xp,page,depth)
+    local profile=providers.selected()
+    if not profile then return note(selectModel) end
+    local ctx,rows=resume.collect(guide,doc,xp,page,depth,profile)
     if not ctx then
         return note(rows=="early" and "Пока нет завершённых эпизодов." or "Не удалось проверить границу страницы.")
     end
-    local t={resume=resume,owner=owner,epoch=owner.epoch,doc=doc,xp=xp,page=page,
+    local t={profile=profile,resume=resume,owner=owner,epoch=owner.epoch,doc=doc,xp=xp,page=page,
         ctx=ctx,sources=rows,guide=guide,sha=owner.cache.sha}
-    t.id=resume.identity(t.sha,xp,ctx,rows)
+    t.id=resume.identity(t.sha,xp,ctx,rows,profile)
     if not current(t) then return end
     local ok,answer=pcall(resume.cached,t.id)
     if ok and decode(t,answer) then return M.showResume(t,answer) end

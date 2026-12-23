@@ -16,6 +16,7 @@ luajit tests/names.lua "$work"
 luajit tests/wifi.lua
 luajit tests/settings.lua "$work"
 export LUA_PATH="./mac/lua/?.lua;;"
+luajit tests/providers.lua
 luajit tests/ai.lua "${KOREADER_SRC:-$work}"
 python3 -B tests/sample.py "$work/sample.epub"
 ./skill/go7-story-guide/scripts/go7 plan "$work/sample.epub" --json

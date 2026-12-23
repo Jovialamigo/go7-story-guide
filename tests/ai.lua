@@ -2,7 +2,7 @@
 package.path="koreader/plugins/go7story.koplugin/?.lua;"..arg[1].."/common/?.lua;"..package.path
 local json=require("dkjson")
 local context=require("go7story_context")
-local api=require("go7story_deepseek")
+local api=require("go7story_api")
 local key=require("go7story_key")
 local doc={pages={"Вера нашла письмо.","Письмо отправил брат Веры.","ТЕКУЩАЯ","БУДУЩЕЕ"}}
 function doc:getPageXPointer(i) return i end
@@ -29,7 +29,10 @@ assert(request.model=="deepseek-flash")
 local data=json.decode(request.messages[2].content)
 assert(data.question==ctx.question and data.person==ctx.person and #data.sources==#list)
 assert(not body:find("В DeepSeek уйдут") and not body:find("тарифу API") and not body:find("Cover Sync"))
-assert(not body:find("ТЕКУЩАЯ") and not body:find("БУДУЩЕЕ"))
+for _,profile in ipairs(require("go7story_providers").choices) do
+    local prompt=api.payload(ctx,list,profile)
+    assert(not prompt:find("ТЕКУЩАЯ") and not prompt:find("БУДУЩЕЕ"))
+end
 assert(not context.start(view,3,"Вопрос",3))
 assert(not context.batch(context.start(view,nil,"Вопрос",3),doc,2,2))
 local start=context.start(view,nil,"Вопрос",1)
