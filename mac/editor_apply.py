@@ -14,6 +14,11 @@ MENTION=re.compile(r'\b'+NAME_WORD+r'\b')
 NAME=re.compile(NAME_WORD+r'(?: '+NAME_WORD+r'){0,3}')
 PARENT={'mother_of','father_of','parent_of'}
 
+def label(n,roles=False):
+    if roles and re.fullmatch(r'[А-ЯЁ][а-яё-]+(?: [А-ЯЁа-яё-]+){0,4}',n.strip()):
+        return n.strip()
+    return clean_name(n)
+
 def clean_name(n):
     n=TITLE.sub('',n.strip())
     if NAME.fullmatch(n):
@@ -139,13 +144,13 @@ class Registry:
             self.byname[norm(name)].add(pid)
         return pid
 
-def mentions(group,claims,raw,registry):
+def mentions(group,claims,raw,registry,roles=False):
     names=set()
     for p,r in zip(claims,raw):
         if not p or p['decision']!='keep':continue
-        names.add(clean_name(p['name']))
+        names.add(label(p['name'],roles))
         for a in r['aliases']:
-            names.add(clean_name(a if isinstance(a,str) else a['name']))
+            names.add(label(a if isinstance(a,str) else a['name'],roles))
     for ns in registry.names.values():names.update(ns)
     names.update(registry.pending)
     names.discard('')
@@ -154,6 +159,18 @@ def mentions(group,claims,raw,registry):
     for n,variants in forms(names|tokens).items():
         for v in variants:lookup[v].add(n)
     found={}
+    if roles:
+        source={b.key:b.text for b in group}
+        for p,r in zip(claims,raw):
+            if not p or p['decision']!='keep':continue
+            for m in [p,r['primary'],*r['aliases']]:
+                if not isinstance(m,dict):continue
+                n=label(m['name'],True)
+                surface=m.get('surface','')
+                key=m.get('block')
+                if (n and surface and n in lookup.get(norm(surface),())
+                        and key in source and literal(surface,source[key])):
+                    found.setdefault(n,key)
     for b in group:
         matches=list(MENTION.finditer(b.text))
         for i,m in enumerate(matches):
@@ -205,7 +222,7 @@ def link_key(a,b,t):
     if t not in PARENT and t not in ('mentor_of','employer_of'):a,b=sorted([a,b])
     return (a,b,t)
 
-def compile_rows(groups,ends,answers,edits,proofs,risks):
+def compile_rows(groups,ends,answers,edits,proofs,risks,roles=False):
     rows=[]; log=[]; registry=Registry(); section=[]; previous=[]
     links=set();parents={}
     for group in groups:
@@ -215,7 +232,7 @@ def compile_rows(groups,ends,answers,edits,proofs,risks):
         current={b.key:b.text for b in group}
         allowed={b.key for g in section for b in g}
         claims=[distinct(d['people'],i) for i in range(1,len(raw['people'])+1)]
-        seen=mentions(group,claims,raw['people'],registry)
+        seen=mentions(group,claims,raw['people'],registry,roles)
         # A hypothesised surname never reaches a reader before a literal full mention.
         for full in sorted(set(seen)&registry.pending.keys()):
             candidates=registry.pending.pop(full)
@@ -235,17 +252,17 @@ def compile_rows(groups,ends,answers,edits,proofs,risks):
             if not p:continue
             if p['decision']!='keep':
                 row.update(status=p['decision']);continue
-            name=clean_name(p['name'])
-            if not name or re.match(r'(?i)^(таксист|мать|отец|сын|дочь|сосед|начальник|убийца)\b',name):
+            name=label(p['name'],roles)
+            if not name or (not roles and re.match(r'(?i)^(таксист|мать|отец|сын|дочь|сосед|начальник|убийца)\b',name)):
                 row.update(status='unnamed');continue
             if re.match(r'(?i)^(?:президент (?:США|страны|который)|президент,|губернатор |автор (одной|книг|брошюр)|шпиц\b)',p['role']):
                 row.update(status='background');continue
-            aliases=[clean_name(a if isinstance(a,str) else a['name']) for a in item['aliases']]
+            aliases=[label(a if isinstance(a,str) else a['name'],roles) for a in item['aliases']]
             choice=choose_text(p,f,r,current,allowed|{b.key for b in previous},row)
             if choice and EMBEDDED.search(choice[1]):
                 row.update(status='reference');continue
             role=choice[1] if choice else p['role']
-            alias=clean_name(p['same_as'])
+            alias=label(p['same_as'],roles)
             pid=registry.resolve(name,alias,seen,current.values(),source=item['id'],role=role,variants=aliases)
             deferred=None
             if not pid and name not in seen and len(name.split())==2:
@@ -426,7 +443,7 @@ def reference_evidence(spec,groups,answers,edits,audit,book):
 
 def apply_edits(book,groups,ends,answers,edits,proofs,risks,output):
     output.mkdir(parents=True,exist_ok=True)
-    rows,audit=compile_rows(groups,ends,answers,edits,proofs,risks)
+    rows,audit=compile_rows(groups,ends,answers,edits,proofs,risks,getattr(book,'roles',False))
     spec=build(book,rows)
     reference_evidence(spec,groups,answers,edits,audit,book)
     write(output/'audit.json',audit)

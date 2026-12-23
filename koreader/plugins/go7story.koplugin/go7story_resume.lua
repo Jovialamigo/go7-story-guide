@@ -16,12 +16,7 @@ local function at(doc,i)
     if x and doc:isXPointerInDocument(x) and doc:getPageFromXPointer(x)==i
         and doc:compareXPointers(x,x)==0 then return x end
 end
-local function boundary(doc,xp,page)
-    local x=at(doc,page)
-    if not x then return end
-    local cmp=doc:compareXPointers(x,xp)
-    if cmp==1 or cmp==0 then return x end
-end
+local boundary=core.pageStart
 local levels={
     recent={history=2,lookback=6,cards=1,bytes=15200,
         prompt="В short 3–4 предложения. В detail 1–2 предложения о том, что привело к нынешней ситуации. Всего до 100 слов."},
@@ -174,7 +169,7 @@ function M.collect(g,doc,xp,page,depth)
     if not view then return end
     -- Old guides do not identify the start of the narrative. Avoid blurbs
     -- and publisher notes before the first verified chapter boundary.
-    local first=g.steps[1].xp
+    local first=g.start or g.steps[1].xp
     if first=="@end" or #view.history==0 then return nil,"early" end
     -- Each recap is unlocked at the next episode's first pointer. If the
     -- current page starts there, use the just completed scene instead.
@@ -183,7 +178,9 @@ function M.collect(g,doc,xp,page,depth)
     if doc:compareXPointers(start,limit)==0 then start=h[#h-1] and h[#h-1].xp or first end
     local b,bytes=limit,0
     local fragments={}
-    for i=page-1,math.max(1,page-10),-1 do
+    -- Once the story is complete use verified summaries only, never the afterword.
+    local finished=g.stop and h[#h].xp==g.stop
+    for i=page-1,finished and page or math.max(1,page-10),-1 do
         local a=at(doc,i)
         if not a or doc:compareXPointers(a,b)~=1 then return nil,"anchor" end
         local cmp=doc:compareXPointers(start,a)

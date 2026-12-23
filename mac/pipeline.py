@@ -1,5 +1,6 @@
 """Generate on the Mac through Codex or Flash. Source witnesses stay off the reader."""
 import re
+import edition
 from pathlib import Path
 from types import SimpleNamespace
 import editor_pass,editor_proof,editor_risk,editor_apply,editor_semantic,semantic_publish
@@ -24,6 +25,7 @@ def bounds(book,args):
                        for k,t in book.titles.items() if k>n):
                 end=n-1
                 break
+    start,end=edition.trim(book,start,end)
     return args.start if args.start is not None else start,args.end if args.end is not None else end
 
 def schedule(book,args):
@@ -35,6 +37,8 @@ def schedule(book,args):
     if book.blocks[-1].xp!='@end':
         book.index['@end']=len(book.blocks)
         book.blocks.append(Block(end+1,0,'@end','@end',''))
+    selected=edition.split(book,args,start,end)
+    if selected is not None:return selected
     groups,ends=plan(book,start,end,len(book.blocks),args.window,args.window,args.window)
     if not groups:raise ValueError('В диапазоне нет текста')
     # A converter can put just the last few lines of a chapter in a new file.
@@ -63,6 +67,7 @@ def confirm(raw):
 
 def generate(book,args,work,groups,ends):
     import narrative
+    book.roles=getattr(args,"roles",False)
     client=Client(work,args)
     client.story_enabled=True
     active,story,review={},[],[]
@@ -110,7 +115,10 @@ def generate(book,args,work,groups,ends):
         write(work/'selection.json',report)
     spec['story']=story
     spec['story_review']=review
-    write(work/'guide.json',spec)
+    spec['start']=book.story_start
+    spec['end']=book.story_end
+    spec['profile']=edition.profile(book,args,groups)
+    if getattr(args,'edits_data',None):spec['edits']=args.edits_data
     print(f'Новых запросов {client.calls}, из кеша {client.hits}.',flush=True)
     args.calls,args.hits=client.calls,client.hits
     return spec

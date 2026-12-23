@@ -11,6 +11,7 @@ local raw=f:read("*a")
 f:close()
 local g=assert(require("dkjson").decode(raw))
 local pos={start=0}
+if g.start then pos[g.start]=0 end
 for i,s in ipairs(g.steps) do pos[s.xp]=i end
 local doc={file=epub,at="start",page=1}
 function doc:isXPointerInDocument(xp) return pos[xp]~=nil end

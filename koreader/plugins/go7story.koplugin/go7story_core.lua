@@ -51,31 +51,81 @@ function M.locate(dir,sha,lfs)
     return nil,"missing"
 end
 
+local function text(s) return type(s)=="string" and s:find("%S")~=nil end
+local function strings(t)
+    if not array(t) then return false end
+    for _,v in ipairs(t) do if type(v)~="string" then return false end end
+    return true
+end
+local function card(c)
+    if type(c)~="table" or not text(c.id) or not text(c.name)
+        or type(c.role)~="string" or type(c.current)~="string"
+        or not strings(c.terms) or not strings(c.aliases) or not strings(c.links)
+        or not array(c.history) or not array(c.highlights) then return false end
+    for _,list in ipairs({c.history,c.highlights}) do
+        for _,item in ipairs(list) do
+            if not strings(item) or #item<2 then return false end
+        end
+    end
+    return true
+end
+local function validStep(step,known,ids)
+    if type(step)~="table" or not strings(step.order) or not array(step.changes)
+        or (step.recap~=nil and (not text(step.recap) or not text(step.section)))
+        or (step.story~=nil and (not step.recap or not array(step.story))) then return end
+    local changed,active={},{}
+    for _,c in ipairs(step.changes) do
+        if not card(c) or changed[c.id] then return end
+        known[c.id],changed[c.id]=true,true
+    end
+    for _,id in ipairs(step.order) do
+        if not known[id] or active[id] then return end
+        active[id]=true
+    end
+    for id in pairs(changed) do if not active[id] then return end end
+    for _,s in ipairs(step.story or {}) do
+        if type(s)~="table" or not text(s.id) or ids[s.id]
+            or not ({thread=true,motive=true,cause=true,resolve=true})[s.kind]
+            or (s.actor~=nil and not active[s.actor])
+            or (s.kind~="cause" and not s.actor)
+            or (s.kind=="cause" and not text(s.effect))
+            or ((s.kind~="resolve" or s.text~=nil) and not text(s.text))
+            or (s.prior~=nil and not ids[s.prior]) then return end
+        ids[s.id]=true
+    end
+    return true
+end
+
 function M.load(path,sha,doc)
     local f=io.open(path,"rb")
     if not f then return nil,"missing" end
     local bytes=f:read(16*1024*1024+1)
     f:close()
     if not bytes or #bytes>16*1024*1024 then return nil,"size" end
-    local g,pos,err=require("dkjson").decode(bytes)
-    if err or not pos or bytes:find("%S",pos) then return nil,"format" end
+    local ok,g,pos,err=pcall(require("dkjson").decode,bytes)
+    if not ok or err or not pos or bytes:find("%S",pos) then return nil,"format" end
     if type(g)~="table" or g.format~="go7.story" or g.version~=1
         or not array(g.steps) or #g.steps==0 then return nil,"format" end
     if g.sha256~=sha then return nil,"edition" end
-    local prev
+    local function valid(xp)
+        return type(xp)=="string" and #xp<=4096 and xp:match("^/body/DocFragment%[%d+%]/body/")
+            and doc:isXPointerInDocument(xp) and doc:getNormalizedXPointer(xp)
+            and doc:compareXPointers(xp,xp)==0
+    end
+    local prev=g.start
+    if prev~=nil and not valid(prev) then return nil,"anchor" end
+    local known,ids={},{}
     for i,step in ipairs(g.steps) do
-        if not array(step.order) or not array(step.changes) then return nil,"format" end
+        if not validStep(step,known,ids) then return nil,"format" end
         local xp=step.xp
         if xp=="@end" then
             if i~=#g.steps then return nil,"anchor" end
-        else
-            if type(xp)~="string" or not xp:match("^/body/DocFragment%[%d+%]/body/")
-                or #xp>4096 or not doc:isXPointerInDocument(xp)
-                or not doc:getNormalizedXPointer(xp) or doc:compareXPointers(xp,xp)~=0
-                or (prev and doc:compareXPointers(prev,xp)~=1) then return nil,"anchor" end
-            prev=xp
+        elseif not valid(xp) or (prev and doc:compareXPointers(prev,xp)~=1) then
+            return nil,"anchor"
         end
+        prev=xp
     end
+    if g.stop~=nil and (g.stop~=prev or prev=="@end") then return nil,"anchor" end
     return g
 end
 
@@ -92,6 +142,15 @@ function M.position(doc,rolling)
     if cmp==nil then return nil end
     if cmp==1 then xp=saved end
     return xp,page
+end
+
+-- Readers can report a cursor partway down the page. AI uses the page start.
+function M.pageStart(doc,xp,page)
+    local x=doc:getPageXPointer(page)
+    if not x or not doc:isXPointerInDocument(x) or doc:getPageFromXPointer(x)~=page
+        or doc:compareXPointers(x,x)~=0 then return end
+    local cmp=doc:compareXPointers(x,xp)
+    if cmp==1 or cmp==0 then return x end
 end
 
 function M.visible(g,doc,xp,done)
@@ -139,7 +198,10 @@ function M.visible(g,doc,xp,done)
         if kind=="resolve" or kind=="cause" or live[v.item.id]==v then story[#story+1]=v end
     end
     local list={}
-    for _,id in ipairs(order) do list[#list+1]=assert(cards[id]) end
+    for _,id in ipairs(order) do
+        if not cards[id] then return nil,"format" end
+        list[#list+1]=cards[id]
+    end
     return {people=list,history=history,sections=sections,story=story}
 end
 

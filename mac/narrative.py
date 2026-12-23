@@ -91,7 +91,8 @@ def publish(book,spec,steps,review):
     guide=spec['guide']
     allowed={}
     boundaries={s['through'] for s in guide['summaries']}
-    start=0
+    start=book.index.get(getattr(book,'first_key',''),0)
+    clips=spec.get('clips',{})
     for i,(point,step) in enumerate(zip(spec['indices'],steps),1):
         if step.get('recap'):
             allowed[book.blocks[point-1].key]=(i,start,point)
@@ -110,7 +111,7 @@ def publish(book,spec,steps,review):
         i,left,right=allowed[at]
         row={k:entry[k] for k in ITEM['properties']}
         try:
-            validate(row,{b.key:b.text for b in book.blocks[left:right]})
+            validate(row,{b.key:clips.get(b.key,b.text) for b in book.blocks[left:right]})
         except ValueError as exc:
             review.append(dict(id=uid,reason=str(exc)))
             continue

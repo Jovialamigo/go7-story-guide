@@ -70,6 +70,10 @@ class Client:
         self.args=args
         self.calls=self.hits=0
     def ask(self,stage,prompt,schema,data):
+        if getattr(self.args,'roles',False) and stage.split()[0] in (
+                'compact-draft','compact-check','editor','proof','risk'):
+            from edition import role_prompt
+            prompt=role_prompt(prompt)
         payload=dict(model=self.args.model,effort=self.args.effort,schema=schema,data=data,
                      system=PREAMBLE+SAFE+prompt+'\nАбзацы даны в порядке чтения. Пиши связно по-русски. Не добавляй в пересказ номера абзацев.'+spelling_rule(data))
         flash=payload['model']==FLASH

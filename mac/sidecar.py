@@ -1,7 +1,7 @@
 """Generate dated, ready-to-read updates. No source paragraphs or model logs."""
-import hashlib
+import safe_output
 from pathlib import Path
-import tempfile,os,re,unicodedata,json
+import re,unicodedata,json
 from generate import render
 from codex_client import encode
 
@@ -17,6 +17,19 @@ def filename_part(value,limit):
 def guide_path(book,output):
     """Keep title and author readable even when distinct editions share metadata."""
     directory=output.expanduser().resolve()/'koreader'/'storyguides'
+    # BOOX uses the digest even after a manual rename. Do not create a duplicate.
+    matches=[]
+    for path in directory.glob('*.go7.json'):
+        if (path.name.startswith('.') or path.is_symlink() or not path.is_file()
+                or path.stat().st_size>MAX):continue
+        with path.open('rb') as f:
+            if book.id.encode() not in f.read(512):continue
+        try:data=json.loads(path.read_bytes())
+        except (ValueError,RecursionError):continue
+        if isinstance(data,dict) and data.get('format')=='go7.story' and data.get('sha256')==book.id:
+            matches.append(path)
+    if len(matches)>1:raise ValueError('В папке уже несколько справочников для этого издания')
+    if matches:return matches[0]
     title=filename_part(book.title,135) or 'Книга'
     author=filename_part(book.author,75)
     stem=title+' — '+author if author and author.casefold() not in title.casefold() else title
@@ -25,13 +38,6 @@ def guide_path(book,output):
         path=directory/(stem+suffix+'.go7.json')
         if path.is_symlink():continue
         if not path.exists():return path
-        if not path.is_file() or path.stat().st_size>MAX:continue
-        try:
-            data=json.loads(path.read_bytes())
-        except (ValueError,RecursionError):
-            continue
-        if isinstance(data,dict) and data.get('format')=='go7.story' and data.get('sha256')==book.id:
-            return path
     raise ValueError('Слишком много одноимённых справочников')
 
 def pack(book,spec,review=None):
@@ -85,27 +91,34 @@ def pack(book,spec,review=None):
     if not steps or not timeline:raise ValueError('Нет доступных пересказов')
     if len(timeline)!=len(g['summaries']):
         print(f"Защита имён скрыла пересказов: {len(g['summaries'])-len(timeline)}")
+    import revisions
+    spec=revisions.apply(book,spec,steps)
     if spec.get('story'):
         from narrative import publish
         publish(book,spec,steps,review if review is not None else [])
-    return dict(format='go7.story',version=1,sha256=book.id,steps=steps)
+    result=dict(format='go7.story',version=1,sha256=book.id)
+    if spec.get('start'):result['start']=spec['start']
+    if spec.get('end')==steps[-1]['xp'] and spec['end']!='@end':
+        result['stop']=spec['end']
+    result['steps']=steps
+    return result
 
-def export(book,spec,output,review_path=None):
+def export(book,spec,output,review_path=None,work_file=None):
     review=list(spec.get('story_review',[]))
     package=pack(book,spec,review)
-    if review_path:
-        from generate import write
-        write(review_path,review)
     if 'story' in spec:
         print('Сюжетные записи ·',sum(len(s.get('story',[])) for s in package['steps']),
               '· отклонено',len(review))
     raw=encode(package).encode('utf-8')
     if len(raw)>MAX:raise ValueError('Справочник больше 16 МиБ. Сократите диапазон.')
-    path=guide_path(book,output)
-    path.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
-        f.write(raw)
-    os.replace(f.name,path)
+    with safe_output.locked(guide_path(book,output).parent):
+        path=guide_path(book,output)
+        if path.exists():safe_output.protect(json.loads(path.read_bytes()),package)
+        if work_file and work_file.exists():
+            safe_output.protect(json.loads(work_file.read_bytes()),spec,source=True)
+        if review_path:safe_output.write(review_path,json.dumps(review,ensure_ascii=False,indent=2).encode())
+        if work_file:safe_output.write(work_file,json.dumps(spec,ensure_ascii=False,indent=2).encode())
+        safe_output.write(path,raw)
     print(f"Готово · {len(package['steps'][-1]['order'])} карточек · {sum('recap' in s for s in package['steps'])} пересказов · {len(raw)//1024} КиБ")
     print(path)
     return path

@@ -3,7 +3,8 @@ from copy import copy
 from collections import Counter
 import json,re,time,subprocess
 from pipeline import generate
-from sidecar import export
+import safe_output
+from sidecar import export,guide_path
 
 ALIASES={'flash':'deepseek-flash','luna':'gpt-6-luna','sol':'gpt-6.2-sol','terra':'gpt-6.1-terra'}
 
@@ -89,12 +90,17 @@ def compare(book,args,groups,ends):
         a=copy(args)
         a.model=name
         a.local_picks=True
+        # A sample must not inherit future editorial corrections.
+        a.edits_data=None
         work=args.work.expanduser()/'comparison'/name/'work'/book.id
         print('Сравнение',name,work,flush=True)
         started=time.monotonic()
         try:
-            spec=generate(book,a,work,groups,ends)
-            doc=load(export(book,spec,root/name,work/'story-review.json'))
+            with safe_output.locked(work):
+                safe_output.preflight(book,groups,work,guide_path(book,root/name),sample=True)
+                spec=generate(book,a,work,groups,ends)
+                spec['end']=anchors[-1]
+                doc=load(export(book,spec,root/name,work/'story-review.json',work/'guide.json'))
             elapsed=round(time.monotonic()-started,2)
             rows=names_by_step(doc,book.id,anchors)
             metric=score(rows,ref) if ref else {}

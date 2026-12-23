@@ -16,6 +16,12 @@ local function current(t)
     if not ui or t.doc~=ui.document or not ui.rolling then return false end
     local ok,x,p=pcall(core.position,t.doc,ui.rolling)
     if not ok or x~=t.xp or p~=t.page or t.owner.epoch~=t.epoch then return false end
+    if t.guide and not t.resume then
+        local checked,valid=pcall(function()
+            return t.owner:read()==t.guide and core.pageStart(t.doc,x,p)==t.ctx.limit
+        end)
+        return checked and valid
+    end
     if t.resume then
         local checked,valid=pcall(t.resume.valid,t)
         return checked and valid
@@ -202,10 +208,16 @@ function M.prepare(owner,person,question)
     local doc=owner.ui.document
     local xp,page=core.position(doc,owner.ui.rolling)
     local g=owner:read()
-    local view=xp and g and core.visible(g,doc,xp,false)
+    local limit=xp and core.pageStart(doc,xp,page)
+    local view=limit and g and core.visible(g,doc,limit,false)
     local ctx=view and context.start(view,person and person.id,question,page)
     if not ctx then return note("Не удалось проверить текущую позицию и справочник.") end
-    local t={owner=owner,epoch=owner.epoch,doc=doc,xp=xp,page=page,person=person,ctx=ctx}
+    -- Old files lack a trustworthy lower bound. Omit their first scene.
+    ctx.first=g.start or g.steps[1].xp
+    ctx.stop=g.stop
+    ctx.limit=limit
+    if ctx.first=="@end" then ctx.next=0 end
+    local t={owner=owner,epoch=owner.epoch,doc=doc,xp=xp,page=page,person=person,ctx=ctx,guide=g}
     busy(t,"Ищу факты и фрагменты до стр. "..page.."…")
     local function nextBatch()
         if owner.askjob~=t then return end

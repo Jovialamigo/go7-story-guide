@@ -92,6 +92,24 @@ function M.start(view,person_id,question,page)
             end
         end
     end
+    -- Only current, already visible versions of motives and open questions.
+    local query=names.key(question)
+    local why=query:find("почему") or query:find("зачем") or query:find("причин")
+    local people={}
+    for _,p in ipairs(view.people) do people[p.id]=p.name end
+    for i=#(view.story or {}),1,-1 do
+        local row=view.story[i]
+        local item=row.item
+        local who=people[item.actor]
+        local value=item.text or ""
+        if item.kind=="cause" then value=value.." → "..item.effect end
+        if who then value=who.." · "..value end
+        local weight=score(value)
+        if focus and focus.id==item.actor then weight=weight+3 end
+        if why and weight>0 and (item.kind=="motive" or item.kind=="cause") then weight=weight+5 end
+        local title=({thread="Открытый вопрос",motive="Мотив",resolve="Итог",cause="Причина и следствие"})[item.kind]
+        keep(facts,3,weight,title.." · Эпизод "..row.episode,cut(value,1000))
+    end
     for i=#view.history,1,-1 do
         local e=view.history[i]
         keep(facts,3,score(e.text),e.section.." · Эпизод "..i,cut(e.text,1400))
@@ -125,7 +143,25 @@ function M.batch(ctx,doc,xp,batch)
         local cmp=b and doc:compareXPointers(b,ctx.limit)
         if a and b and (cmp==1 or cmp==0) and doc:compareXPointers(a,b)==1
             and doc:getPageFromXPointer(a)==i and doc:getPageFromXPointer(b)==i+1 then
-            local text=doc:getTextFromXPointers(a,b,false)
+            if ctx.first then
+                local cmp=doc:compareXPointers(ctx.first,b)
+                if cmp==0 or cmp==-1 then return true end
+                if cmp~=1 then return nil end
+                local start=doc:compareXPointers(ctx.first,a)
+                if start==-1 then a=ctx.first;ctx.next=0
+                elseif start~=1 and start~=0 then return nil end
+            end
+            if ctx.stop then
+                local after=doc:compareXPointers(a,ctx.stop)
+                if after==0 or after==-1 then b=a
+                elseif after~=1 then return nil
+                else
+                    local edge=doc:compareXPointers(ctx.stop,b)
+                    if edge==1 then b=ctx.stop
+                    elseif edge~=0 and edge~=-1 then return nil end
+                end
+            end
+            local text=a~=b and doc:getTextFromXPointers(a,b,false)
             if type(text)=="string" and #text>0 then
                 local best,chunk=0,""
                 local buf=""

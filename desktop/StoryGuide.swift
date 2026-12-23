@@ -24,7 +24,13 @@ struct Plan: Decodable {
     let title: String, sha: String, episodes: Int, paragraphs: Int, start: Int, end: Int
     let sections: [SectionInfo]
 }
+struct RangeOptions: Equatable {
+    var start: Int?, end: Int?
+    var scenes = "auto", roles = false
+    var edits: URL?
+}
 struct Options: Equatable {
+    var range = RangeOptions()
     var reference: URL?
     var compare = false, model: Model = .terra, models: Set<Model> = [.terra,.sol,.luna]
     var mode = 0, window = 48000, samples = 2
@@ -33,7 +39,14 @@ struct Options: Equatable {
     var provider: String { flash ? (chosen.count > 1 ? "Codex и DeepSeek Flash" : "DeepSeek Flash") : "Codex" }
     func base(_ plan: Plan) -> Int { (compare ? min(plan.episodes,samples) : plan.episodes) * chosen.count * 3 }
     func args(_ book: URL, plan: Bool = false) -> [String] {
-        let common = [book.path, "--window",String(window)]
+        var common = [book.path, "--window",String(window)]
+        if let file = range.edits { common += ["--edits",file.path] }
+        else {
+            if let n = range.start { common += ["--start",String(n)] }
+            if let n = range.end { common += ["--end",String(n)] }
+            if range.roles { common.append("--roles") }
+            if range.scenes != "auto" { common += ["--scenes",range.scenes] }
+        }
         if plan { return ["plan"] + common + ["--json"] }
         if compare {
             var a = ["compare"] + common + ["--samples",String(samples),"--models"] + chosen.map(\.rawValue)
@@ -96,6 +109,7 @@ final class Runner {
     @Published var plan: Plan?
     @Published var options = Options()
     @Published var loading = false
+    @Published var draft = RangeOptions()
     @Published var showPlan = false
     @Published var busy = false
     @Published var stopping = false
@@ -104,11 +118,23 @@ final class Runner {
     @Published var result: URL?
     private var current: Process?
     private var token = UUID()
+    private var planData: Data?
+    func savePlan() {
+        guard let planData, let book, plan != nil else { return }
+        let panel=NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = book.deletingPathExtension().lastPathComponent + ".edits.json"
+        panel.message = "Сохранить текущие границы и правки для повторной сборки этого EPUB. Выберите новое имя."
+        guard panel.runModal() == .OK, let url=panel.url else { return }
+        do {
+            try planData.write(to:url,options:.withoutOverwriting)
+        } catch { self.error="План не сохранён. Выберите новое имя или другую папку." }
+    }
     func choose() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType(filenameExtension:"epub")!]
         panel.prompt = "Выбрать EPUB"
-        if panel.runModal() == .OK, let url = panel.url { options.reference = nil; book = url.resolvingSymlinksInPath(); refresh() }
+        if panel.runModal() == .OK, let url = panel.url { options.reference = nil; options.range = RangeOptions(); book = url.resolvingSymlinksInPath(); refresh() }
     }
     func chooseReference() {
         let panel = NSOpenPanel()
@@ -127,6 +153,8 @@ final class Runner {
             self.loading = false
             if ok, let plan = try? JSONDecoder().decode(Plan.self,from:Data(text.utf8)) {
                 self.plan = plan
+                let decoded = try? JSONSerialization.jsonObject(with:Data(text.utf8)) as? [String:Any]
+                self.planData = decoded?["profile"].flatMap { try? JSONSerialization.data(withJSONObject:$0,options:[.prettyPrinted,.sortedKeys]) }
             } else { self.error = String(text.suffix(300)) }
         }
     }
@@ -138,7 +166,8 @@ final class Runner {
         var detail = "Текст выбранных эпизодов получит \(options.provider). Базовых запросов без кеша — \(options.base(plan))."
         if !options.compare && options.mode != 0 {detail += " Редактура или отбор фактов потребуют дополнительных обращений."}
         if options.flash {detail += "\n\nDeepSeek Flash спишет плату по тарифу API. Лимит в долларах не установлен."}
-        if FileManager.default.fileExists(atPath:path.path) {detail += "\n\nПредыдущий результат в этой папке будет заменён."}
+        if options.compare && FileManager.default.fileExists(atPath:path.path) {detail += "\n\nПредыдущий отчёт будет заменён."}
+        else if FileManager.default.fileExists(atPath:path.path) {detail += "\n\nПредыдущий справочник будет сохранён в .backups. Сменить границы поверх готового файла нельзя."}
         alert.informativeText = detail
         alert.addButton(withTitle:options.flash ? "Запустить с оплатой" : "Запустить")
         let cancelButton = alert.addButton(withTitle:"Отмена")
@@ -147,8 +176,22 @@ final class Runner {
             cancelButton.keyEquivalent = "\r"
         }
         guard alert.runModal() == .alertFirstButtonReturn else {return}
+        run(options.args(book),path,plan)
+    }
+    func exportReviewed() {
+        guard let book, let plan, !busy, !loading, !options.compare else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.message = "Выберите рабочий guide.json для этой книги. Экспорт пройдёт без запросов к модели. Границы берутся из разметки."
+        panel.prompt = "Экспортировать"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        var args = ["export",book.path,"--guide",url.path]
+        if let file = options.range.edits { args += ["--edits",file.path] }
+        run(args,options.result(book,plan),plan)
+    }
+    private func run(_ args: [String], _ path: URL, _ plan: Plan) {
         busy = true; stopping = false; error = ""; status = "Подготовка…"; result = nil
-        let p = Runner.process(options.args(book),sha:plan.sha)
+        let p = Runner.process(args,sha:plan.sha)
         current = p
         Runner.run(p,progress:{ line in
             if !self.stopping { self.status = line }
@@ -218,7 +261,7 @@ struct MainView: View {
                     Button(s.book == nil ? "Выбрать EPUB…" : "Сменить книгу…") {s.choose()}
                 }
                 Picker("Задача",selection:$s.options.compare) {
-                    Text("Вся книга").tag(false)
+                    Text("Справочник").tag(false)
                     Text("Сравнить модели").tag(true)
                 }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
                 VStack(alignment:.leading,spacing:9) {
@@ -268,9 +311,14 @@ struct MainView: View {
                             Text("Разделы EPUB \(p.start)–\(p.end)  ·  Без учёта кеша и дополнительных проверок").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Разделы…") { s.showPlan = true }
+                        if !s.options.compare {
+                            Button("Экспорт…") { s.exportReviewed() }.help("Из готового guide.json без модели")
+                        }
+                        Button("Разделы…") { s.draft = s.options.range; s.showPlan = true }
                     } else if s.loading {
                         ProgressView().controlSize(.small); Text("Читаю структуру EPUB…")
+                    } else if s.book != nil {
+                        Button("Сбросить план") { s.options.range=RangeOptions(); s.options.window=48000; s.refresh() }
                     } else { Text("Выберите EPUB, чтобы рассчитать объём работы.").foregroundStyle(.secondary) }
                 }.frame(maxWidth:.infinity,minHeight:38,alignment:.leading).padding(13)
                     .background(Color.secondary.opacity(0.075),in:RoundedRectangle(cornerRadius:10))
@@ -302,23 +350,70 @@ struct MainView: View {
         .onChange(of:s.options.window) { _,_ in s.refresh() }
         .onChange(of:s.options) { _,_ in s.result=nil; s.status=""; if s.plan != nil {s.error=""} }
         .sheet(isPresented:$s.showPlan) {
-            VStack(alignment:.leading) {
-                Text("Разделы EPUB").font(.title2.bold())
-                Text("Отмечены разделы полной сборки. Изменить границы можно через --start и --end в Терминале.").foregroundStyle(.secondary)
-                if let p=s.plan {
-                    List(p.sections) { row in
-                        HStack {
-                            Image(systemName:(p.start...p.end).contains(row.number) ? "checkmark.circle.fill" : "minus.circle").foregroundStyle(accent)
-                            Text("\(row.number)").monospacedDigit()
-                            Text(row.title.isEmpty ? "Без названия" : row.title)
-                            Spacer()
-                            Text("\(row.count) абз.").foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                HStack {Spacer(); Button("Закрыть") {s.showPlan=false}.keyboardShortcut(.defaultAction)}
-            }.padding(20).frame(width:500,height:420)
+            if let plan = s.plan { RangeView(session:s,plan:plan,range:$s.draft) }
         }
+    }
+}
+
+struct RangeView: View {
+    @ObservedObject var session: Session
+    let plan: Plan
+    @Binding var range: RangeOptions
+    var body: some View {
+        let start = range.start ?? plan.start
+        let end = range.end ?? plan.end
+        VStack(alignment:.leading,spacing:14) {
+            Text("Разделы и персонажи").font(.title2.bold())
+            if let file = range.edits {
+                Text("Границы и режим персонажей задаёт файл правок.").foregroundStyle(.secondary)
+                Text(file.path).lineLimit(2).truncationMode(.middle)
+                Button("Убрать файл") { range=RangeOptions() }
+                Spacer()
+            } else {
+                Text("Укажите первый и последний разделы повествования. Исключите аннотацию и материалы после книги.").foregroundStyle(.secondary)
+                List(plan.sections) { row in
+                    HStack {
+                        Text("\(row.number)").monospacedDigit().frame(width:36)
+                        Text(row.title.isEmpty ? "Без названия" : row.title).lineLimit(1)
+                        Spacer()
+                        Button("Начало") { range.start=row.number }.disabled(row.number == start)
+                        Button("Конец") { range.end=row.number }.disabled(row.number == end)
+                    }.buttonStyle(.borderless).foregroundStyle(row.number >= start && row.number <= end ? Color.primary : Color.secondary)
+                }
+                HStack {
+                    Text("Разделы \(start)–\(end)").bold()
+                    Spacer()
+                    Picker("Границы сцен",selection:$range.scenes) {
+                        Text("Автоматически").tag("auto")
+                        Text("По разделам").tag("sections")
+                        Text("По разделителям ⁂").tag("markers")
+                    }.frame(width:300)
+                }
+                Toggle("Использовать профессии и устойчивые роли вместо имён", isOn:$range.roles)
+            }
+            HStack {
+                Button("Файл правок…") {
+                    let panel=NSOpenPanel()
+                    panel.allowedContentTypes = [.json]
+                    panel.prompt = "Выбрать edits.json"
+                    if panel.runModal() == .OK { range=RangeOptions(edits:panel.url) }
+                }
+                Button("Сохранить план…") { session.savePlan() }
+                    .disabled(range != session.options.range).help("Сначала примените изменения")
+                Button("Сбросить") { session.options.range=RangeOptions(); session.showPlan=false; session.refresh() }
+                Spacer()
+                Button("Отмена") { session.showPlan=false }.keyboardShortcut(.cancelAction)
+                Button("Применить") {
+                    if range.edits == nil {
+                        range.start=start
+                        range.end=end
+                    }
+                    session.options.range=range
+                    session.showPlan=false
+                    session.refresh()
+                }.disabled(start>end && range.edits == nil).keyboardShortcut(.defaultAction)
+            }
+        }.padding(20).frame(width:610,height:500)
     }
 }
 

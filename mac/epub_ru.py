@@ -38,6 +38,7 @@ class Book:
         del raw_file
         self.blocks=[]
         self.by_doc={}
+        self.text_units={}
         self.lookup={}
         self.titles={}
         self.continuations=set()
@@ -45,14 +46,19 @@ class Book:
             def xml(name):
                 if z.getinfo(name).file_size>16_000_000: raise ValueError('Слишком большой раздел')
                 return ET.fromstring(z.read(name))
-            opf=xml('META-INF/container.xml').find('.//{*}rootfile').get('full-path')
+            root=xml('META-INF/container.xml').find('.//{*}rootfile')
+            if root is None or not root.get('full-path'):
+                raise ValueError('EPUB повреждён. В container.xml нет пути к файлу OPF.')
+            opf=root.get('full-path')
             package=xml(opf)
             items={e.get('id'):e.get('href') for e in package.findall('.//{*}item')}
             self.title=(package.findtext('.//{*}title') or '').strip() or Path(path).stem
             self.author=next((plain(e) for e in package.findall('.//{*}creator') if plain(e)), '')
             previous_part=None
             for i,ref in enumerate(package.findall('.//{*}itemref'),1):
-                name=posixpath.normpath(posixpath.join(posixpath.dirname(opf),unquote(items[ref.get('idref')])))
+                href=items.get(ref.get('idref'))
+                if not href:raise ValueError(f'В EPUB нет ссылки на раздел {i}')
+                name=posixpath.normpath(posixpath.join(posixpath.dirname(opf),unquote(href)))
                 body=xml(name).find('{*}body')
                 if body is None: raise ValueError('Нет XHTML body')
                 self.titles[i]=' '.join(plain(x) for x in body if tag(x) in ('h1','h2')).strip() or chapter_number(name)
@@ -71,6 +77,7 @@ class Book:
                             xp=child+'/text().0' if node.text and node.text.strip() else child
                             num=len(self.by_doc[i])+1
                             b=Block(i,num,f'{i}:{num}',xp,raw)
+                            self.text_units[b.key]=len((node.text or '').encode('utf-16-le'))//2
                             self.by_doc[i].append(b)
                             self.blocks.append(b)
                             self.lookup[b.key]=b
