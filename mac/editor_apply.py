@@ -1,6 +1,7 @@
 """Chronological publication and audit. No title, fixed person IDs or correction table."""
 from collections import Counter, defaultdict
 import re
+import relations
 from generate import build, write
 from story_compact import clean_text
 from story_recaps import covers
@@ -51,6 +52,11 @@ RENAME=re.compile(r'(?i)\b(?:стала|стал|теперь|сейчас он�
 EMBEDDED=re.compile(
     r'(?i)^(?:(?:персонаж|герой|героиня) (?:книги|романа|рассказа|фильма|сериала|пьесы)'
     r'|тема (?:планируемой |будущей )?(?:(?:дипломной|курсовой) работы|диссертации))\b')
+def titled_expansion(old,new):
+    a,b=old.split(),new.split()
+    titles={'Mr','Ms','Mrs','Miss','Dr','Professor'}
+    return len(a)==len(b)==2 and a[0] in titles and b[0] not in titles and a[1]==b[1]
+
 def related_first(a,b):
     short,long=sorted((norm(a),norm(b)),key=len)
     return (short==long or (len(short)>=3 and long.startswith(short)) or
@@ -58,7 +64,11 @@ def related_first(a,b):
 
 def role_keys(role):
     # Occupations and family roles provide corroboration, not an identifier.
-    return set(re.findall(r'\b(?:учител\w*|ученик\w*|школьник\w*|журналист\w*|врач\w*|невролог\w*|мать|сын|отец|дочь|сестра|брат|муж|жена|коллега|дед|подруга|пациент\w*|банкир\w*|кандидат\w*)\b',norm(role)))
+    # 'Girlfriend' alone is too broad. A named counterpart plus a repeated
+    # source ID can corroborate an already printed short name.
+    paired={norm(m[0]) for m in re.finditer(
+        r'\b(?i:девушка|парень|возлюбленная|возлюбленный|жена|муж) [A-ZА-ЯЁ][A-Za-zА-ЯЁа-яё-]+\b',role)}
+    return paired | set(re.findall(r'\b(?:учител\w*|ученик\w*|школьник\w*|журналист\w*|врач\w*|невролог\w*|мать|сын|отец|дочь|сестра|брат|муж|жена|коллега|дед|подруга|пациент\w*|банкир\w*|кандидат\w*)\b',norm(role)))
 
 def explicit_alias(first,other,context):
     if not first or not other:return False
@@ -75,6 +85,7 @@ class Registry:
         self.sources=defaultdict(set)
         self.roles=defaultdict(set)
         self.pending=defaultdict(set)
+        self.descriptions=defaultdict(set)
 
     def owners(self,token):
         return {p for p,ns in self.names.items() if any(token in n.split() for n in ns)}
@@ -82,8 +93,9 @@ class Registry:
     def remember(self,pid,source,role):
         if source:self.sources[pid].add(source)
         self.roles[pid].update(role_keys(role))
+        if role:self.descriptions[pid].add(norm(role))
 
-    def resolve(self,name,alias,seen,context=(),*,source=None,role='',variants=()):
+    def resolve(self,name,alias,seen,context=(),*,source=None,role='',variants=(),draft_role=''):
         words=name.split()
         exact=self.byname.get(norm(name),set())
         same=self.byname.get(norm(alias),set()) if alias else set()
@@ -105,6 +117,16 @@ class Registry:
             return next(iter(exact)) if len(exact)==1 else None
         # A long form and an earlier full alias must both occur in this window.
         family=words[-1]
+        # A late surname may be missing same_as. Require a unique short
+        # form, the same provider ID and the same two named counterparts.
+        short=self.owners(words[0])
+        if len(short)==1 and not alias and name in seen and draft_role:
+            pid=next(iter(short))
+            others={w for w in MENTION.findall(draft_role)
+                    if w not in words and len(self.owners(w))==1}
+            if (self.main[pid]==words[0] and source in self.sources[pid] and
+                    len(others)>=2 and norm(draft_role) in self.descriptions[pid]):
+                return pid
         expansion=set()
         for old in variants:
             parts=old.split()
@@ -121,6 +143,9 @@ class Registry:
                     return pid
             elif len(prior)>1:
                 if family==prior[-1]:
+                    if (source in self.sources[pid] and name in seen and
+                            titled_expansion(self.main[pid],name) and role_keys(role)&self.roles[pid]):
+                        return pid
                     if related_first(words[0],prior[0]) or any(
                             re.search(r'\b'+re.escape(words[0])+r'[.,] +'+re.escape(prior[0])+r'\b',v)
                             for v in context):
@@ -263,7 +288,7 @@ def compile_rows(groups,ends,answers,edits,proofs,risks,roles=False):
                 row.update(status='reference');continue
             role=choice[1] if choice else p['role']
             alias=label(p['same_as'],roles)
-            pid=registry.resolve(name,alias,seen,current.values(),source=item['id'],role=role,variants=aliases)
+            pid=registry.resolve(name,alias,seen,current.values(),source=item['id'],role=role,variants=aliases,draft_role=item.get('line',''))
             deferred=None
             if not pid and name not in seen and len(name.split())==2:
                 first,last=name.split()
@@ -323,7 +348,7 @@ def compile_rows(groups,ends,answers,edits,proofs,risks,roles=False):
                 if not named_alias and variant!=name and ' ' in variant and old.split()[0]!=variant.split()[0] and old[:3]!=variant[:3]:continue
                 change=any(re.search(r'(?i)\b(?:стала|теперь|сейчас она|сейчас он|сменила фамилию|вышла замуж)\b',b.text)
                            and b.key==seen[variant] for b in group)
-                prefer=len(variant.split())>len(old.split()) or (change and len(variant.split())==len(old.split()) and variant.split()[0]==old.split()[0])
+                prefer=(variant==name and titled_expansion(old,variant)) or len(variant.split())>len(old.split()) or (change and len(variant.split())==len(old.split()) and variant.split()[0]==old.split()[0])
                 registry.add(pid,variant)
                 if prefer:registry.main[pid]=variant
                 rows.append([at,pid,('+' if prefer else '=')+variant,''])
@@ -331,12 +356,42 @@ def compile_rows(groups,ends,answers,edits,proofs,risks,roles=False):
             if profile:rows.append([at,pid,'~',profile])
             texts[i]=role+' '+profile
             row.update(status='published',id=pid,name=registry.main[pid],stage=stage,mention=origin,blocks=refs,role=role,profile=profile)
-        for t in d['ties']:
+        order={k:n for n,k in enumerate(current)}
+        for t in sorted(d['ties'],key=lambda t:order.get(t['block'],-1)):
             i,j,typ=t['a'],t['b'],t['type']
             item=dict(at=at,kind='link',proposal=t,status='invalid-link')
             log.append(item)
-            if not all(type(v) is int and v in ids for v in (i,j)) or i==j or typ not in TYPES or t['block'] not in current:continue
+            if not all(type(v) is int and v in ids for v in (i,j)) or i==j or typ not in TYPES.keys() | relations.MARKERS.keys() or t['block'] not in current:continue
             a,b=ids[i],ids[j]; key=link_key(a,b,typ)
+            if a==b:continue
+            base=typ.removeprefix('end_')
+            if base in relations.DYNAMIC:
+                key=link_key(a,b,base)
+                agree=any(x['block']==t['block'] and link_key(x['a'],x['b'],x['type'])==link_key(i,j,typ)
+                          for x in proof['confirmed'] if type(x['a']) is int and type(x['b']) is int)
+                names=[]
+                for pid in (a,b):
+                    aliases={n for n in registry.names[pid] if len(registry.byname[norm(n)])==1}
+                    first=registry.main[pid].split()[0]
+                    if len(registry.owners(first))==1:aliases.add(first)
+                    surface=claims[(i if pid==a else j)-1].get('surface','')
+                    if surface and aliases and re.search('[а-яА-ЯёЁ]',surface) and surface in seen:aliases.add(surface)
+                    names.append(aliases)
+                reason=relations.verify(t,current,names,agree,[claims[i-1]['role'],claims[j-1]['role']])
+                if reason:
+                    item.update(status='unconfirmed',reason=reason)
+                    continue
+                if typ!=base:
+                    if key not in links:
+                        item.update(status='no-start')
+                        continue
+                    links.remove(key)
+                elif key in links:
+                    item.update(status='repeat')
+                    continue
+                else:links.add(key)
+                item.update(status='published',a=a,b=b)
+                continue
             if typ=='parent_of':
                 # Resolve generic parenthood only from an independently typed
                 # edge confirmed in the same scene and an explicit child.
@@ -359,8 +414,14 @@ def compile_rows(groups,ends,answers,edits,proofs,risks,roles=False):
                 allowed_link=(t['type']=='parent_of' and typ!='parent_of') or agree or bool(re.search('(?i)'+('мать|мама|родила' if typ=='mother_of' else 'отец|папа'),texts[i]) or re.search('родил[ас]',text))
             elif typ=='spouse_of':
                 allowed_link=agree or bool(re.search('(?i)муж\b|жена\b|пожен|женил|вышла замуж|обвенча',texts[i]+' '+texts[j]))
-            elif typ=='friend_of':
-                allowed_link=bool(re.search('(?i)подруг|дружил|друзьями',text))
+            elif typ=='employer_of':
+                quote=t.get('quote','').strip()
+                same=any((x['a'],x['b'],x['type'],x['block'])==(i,j,typ,t['block'])
+                         for x in proof['confirmed'])
+                allowed_link=(same and 8<=len(quote)<=200 and quote in text
+                    and bool(re.search(r'(?i)\b(?:wages|salary|employs?|employer|works for|зарплат\w*|работодател\w*)\b',quote))
+                    and all(any(literal(n,text) for n in registry.names[pid]+[registry.main[pid].split()[0]]
+                                if len(registry.owners(n.split()[0]))==1) for pid in (a,b)))
             elif typ in ('colleague_of','mentor_of','sibling_of','relative_of'):
                 allowed_link=agree and bool(re.search('(?i)коллег|ученик|наставник|учениц|сестр|брат|родствен',text))
                 if agree and typ=='sibling_of' and not allowed_link:
@@ -445,11 +506,16 @@ def apply_edits(book,groups,ends,answers,edits,proofs,risks,output):
     output.mkdir(parents=True,exist_ok=True)
     rows,audit=compile_rows(groups,ends,answers,edits,proofs,risks,getattr(book,'roles',False))
     spec=build(book,rows)
+    import introductions
+    introductions.people(book,spec,groups,edits,audit)
+    import identities
+    identities.collect(book,spec,groups,edits,audit)
+    relations.collect(book,spec,audit)
     reference_evidence(spec,groups,answers,edits,audit,book)
     write(output/'audit.json',audit)
     write(output/'decisions.json',dict(editor=edits,proof=proofs,risk=risks))
     queue=[x for x in audit if x['status'] in
-        ('ambiguous','invalid-index','uncertain','review','no-mention','no-evidence','conflicting-parent','duplicate') or
+        ('unconfirmed','invalid-link','no-start','ambiguous','invalid-index','uncertain','review','no-mention','no-evidence','conflicting-parent','duplicate') or
         x.get('disagreement') or x.get('namesake') or x.get('rejected_transfer')]
     write(output/'queue.json',queue)
     from editor_report import report

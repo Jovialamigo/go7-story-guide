@@ -34,7 +34,11 @@ def main():
     p.add_argument('--samples',type=int,help='первые N эпизодов для compare, по умолчанию 2')
     p.add_argument('--reference',type=Path,help='проверенный .go7.json для оценки имён')
     p.add_argument('--json',action='store_true',help='машиночитаемый результат plan')
+    p.add_argument('--introductions',type=Path,help='Метки знакомства для существующего справочника')
+    p.add_argument('--identities',type=Path,help='Привязанные к позициям справки о персонажах')
     a=p.parse_args()
+    if a.identities and a.action!='index':p.error('--identities применяется к index')
+    if a.introductions and a.action!='index':p.error('--introductions применяется к index')
     if a.world and a.action not in ('build','plan'):p.error('--world только для build и plan')
     if a.world_file and a.action!='export':p.error('--world-file только для export')
     if a.json and a.action!='plan':p.error('--json только для plan')
@@ -60,7 +64,7 @@ def main():
     if a.action=='index':
         if not a.guide or a.edits:p.error('Для index нужен готовый --guide без дополнительных правок')
         from sidecar import reindex
-        return reindex(b,a.guide,output)
+        return reindex(b,a.guide,output,a.introductions,a.identities)
     if a.action!='plan' and not shutil.which('luajit'):p.error('Установите LuaJIT командой brew install luajit')
     if a.edits:
         a.edits_data=edition.read_edits(b,a.edits)

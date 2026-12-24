@@ -5,6 +5,7 @@ local BB=require("ffi/blitbuffer")
 local providers=require("go7story_providers")
 local key=require("go7story_key")
 local settings=require("go7story_settings")
+local spoilers=require("go7story_spoilers")
 local Preferences=Panel:extend{}
 local status={saved="Сохранён",missing="Добавить",invalid="Неверный формат",unavailable="Недоступен"}
 local groupStatus={saved="ключ сохранён",missing="нет ключа",invalid="проверьте ключ",unavailable="недоступно"}
@@ -93,16 +94,40 @@ function Preferences:home()
     end
     y=self:section("НА ЧЁМ Я ОСТАНОВИЛСЯ?",y+2*h+(self.compact and 6 or 22))
     local current=settings.selectedDepth()
-    local size=math.min(74,math.floor((self.height-y-8)/#settings.modes))
+    local size=math.min(74,math.floor((self.height-y-2*h-8)/#settings.modes))
     for i,mode in ipairs(settings.modes) do
         if i>1 then self:line(y) end
-        self:option(y,size,mode[2],mode[3],mode==current,function()
+        self:option(y,size,mode[2],size>=49 and mode[3] or nil,mode==current,function()
             if self.closed or mode==settings.selectedDepth() then return end
             settings.setDepth(mode)
             self:refresh()
         end)
         y=y+size
     end
+    local strict=spoilers.enabled()
+    self:line(y,true)
+    self:text("Защита от спойлеров",22,y,self.width-182,h,18,true)
+    self:text(strict and "Строгая" or "Обычная",self.width-156,y,134,h,18,false,"right")
+    self:hit(0,y,self.width,h,function()
+        G_reader_settings:saveSetting(spoilers.setting,not strict)
+        self.owner.underlines=nil
+        self:refresh()
+        if self.owner.ui.view then UI:setDirty(self.owner.ui,"full") end
+        UI:show(require("ui/widget/infomessage"):new{timeout=3,text=not strict
+            and "Беглые упоминания скрыты до знакомства в тексте."
+            or "Карточки открываются после первого размеченного эпизода."})
+    end)
+    y=y+h
+    local enabled=require("go7story_reading").enabled()
+    self:line(y,true)
+    self:text("Подчёркивать имена",22,y,self.width-156,h,18,true)
+    self:text(enabled and "Вкл." or "Выкл.",self.width-127,y,105,h,18,false,"right")
+    self:hit(0,y,self.width,h,function()
+        G_reader_settings:saveSetting("go7story_underline",not enabled)
+        self.owner.underlines=nil
+        self:refresh()
+        if self.owner.ui.view then UI:setDirty(self.owner.ui,"full") end
+    end)
 end
 
 function Preferences:models()

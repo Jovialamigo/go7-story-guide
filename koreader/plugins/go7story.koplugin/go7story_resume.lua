@@ -195,7 +195,7 @@ function M.collect(g,doc,xp,page,depth,profile)
         local s=doc:getTextFromXPointers(a,b,false)
         if type(s)~="string" then return nil,"anchor" end
         s=s:gsub("%s+"," "):match("^%s*(.-)%s*$")
-        if #s>0 then
+        if #s>0 and not (view.blocked and view.blocked(s)) then
             s=cut(s,level.bytes-bytes,true)
             table.insert(fragments,1,{text=s,page=i})
             bytes=bytes+#s
@@ -204,7 +204,9 @@ function M.collect(g,doc,xp,page,depth,profile)
         b=a
     end
     local rows,has_story=sources(view,fragments,level)
-    local ctx={resume=true,depth=depth,limit=limit,page=page,first=fragments[1] and fragments[1].page,
+    rows=require("go7story_spoilers").sources(view.blocked,rows)
+    if #rows==0 then return nil,"early" end
+    local ctx={strict=view.strict or false,blocked=view.blocked,resume=true,depth=depth,limit=limit,page=page,first=fragments[1] and fragments[1].page,
         last=view.history[#view.history],has_story=has_story}
     if has_story then
         -- Check actual escaped UTF-8 bytes. Drop background before sacrificing
@@ -235,7 +237,7 @@ end
 -- prompts, keys, titles, or raw positions. One bounded app-private file.
 function M.identity(sha,xp,ctx,rows,profile)
     local model=(profile or require("go7story_providers").default).model
-    local inputs={"go7.resume.v3",model,ctx.depth,sha,xp,ctx.limit,ctx.page}
+    local inputs={ctx.strict and "go7.resume.v3.strict" or "go7.resume.v3",model,ctx.depth,sha,xp,ctx.limit,ctx.page}
     for _,r in ipairs(rows) do inputs[#inputs+1]={r.kind,r.label,r.text} end
     return require("ffi/sha2").sha256(json.encode(inputs))
 end

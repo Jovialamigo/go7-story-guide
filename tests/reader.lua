@@ -174,7 +174,7 @@ elseif mode=="real" then
             break
         end
     end
-    tap(165,685);assert(shown.text and #shown.text>0);shown:onClose()
+    tap(68,685);assert(shown.text and #shown.text>0);shown:onClose()
     panel:onBack();assert(not panel.person and panel.query=="джонн")
     panel:setQuery("нет такого имени");assert(panel.count==1)
     panel:setQuery("")

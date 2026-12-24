@@ -103,6 +103,9 @@ function Panel:line(y,heavy)
 end
 function Panel:paintTo(bb,x,y)
     bb:paintRect(x,y,self.dimen.w,self.dimen.h,BB.COLOR_WHITE)
+    self:paintLayout(bb,x,y)
+end
+function Panel:paintLayout(bb,x,y)
     for _,op in ipairs(self.ops) do
         if op.widget then op.widget:paintTo(bb,x+op.x,y+op.y)
         elseif op.border then bb:paintBorder(x+op.x,y+op.y,op.w,op.h,op.border,op.color,self:px(6))
@@ -411,12 +414,13 @@ function Panel:card()
         self.owner:track(Viewer:new{title=p.name,text=core.description(p)})
     end
     self:text(p.name,22,69,w-44,51,33,true,nil,nil,true)
-    self:text(p.role,22,120,w-44,30,18)
-    local y=163
+    local y=122
+    if p.role~="" then y=y+self:paragraph(p.role,22,y,w-44,70,18) end
     if #p.aliases>0 then
-        self:text("Другие имена · "..table.concat(p.aliases,", "),22,153,w-44,27,16,false,nil,BB.COLOR_GRAY_3)
-        y=193
+        self:text("Другие имена · "..table.concat(p.aliases,", "),22,y+6,w-44,27,16,false,nil,BB.COLOR_GRAY_3)
+        y=y+33
     end
+    y=y+14
     self:hit(0,61,w,y-61,history)
     if p.current~="" then
         self:line(y)
@@ -433,7 +437,16 @@ function Panel:card()
         self.count=math.ceil(#links/per)
         self.linkpage=min(self.linkpage or 1,self.count)
         local label=self.count>1 and ("Связи  ·  "..self.linkpage.." из "..self.count) or "Связи"
-        self:text(label,22,y+10,w-44,32,19,true)
+        self:text(label,22,y+8,w-158,32,19,true)
+        if self.count>1 then
+            for i,arrow in ipairs({"←","→"}) do
+                local x=w-130+(i-1)*60
+                local step=i==1 and -1 or 1
+                local active=self.linkpage+step>=1 and self.linkpage+step<=self.count
+                self:text(arrow,x,y,60,46,26,true,"center",active and BB.COLOR_BLACK or BB.COLOR_GRAY)
+                self:hit(x,y,60,46,function()self:turn(step)end)
+            end
+        end
         y=y+46
         local height=min(55,(bottom-y)/per)
         for n=1,per do
@@ -449,19 +462,21 @@ function Panel:card()
             y=y+height
         end
     else self.count,self.linkpage=1,1 end
-    local pad=self.count>1 and 93 or 22
-    self:navigation(bottom,self.linkpage,"",nil)
-    local actions={{"История",history}}
+    -- Paging belongs to the relationships, not the action bar.
+    self:line(bottom,true)
+    local actions={{"История",history,116}}
     if self.guide and self.guide.mentions then
-        actions[#actions+1]={"Упоминания",function()lookup.open(self,p)end}
+        actions[#actions+1]={"Упоминания",function()lookup.open(self,p)end,164}
     end
-    actions[#actions+1]={"Спросить ИИ",function() self.owner:ask(p) end}
-    local size=(w-2*pad)/#actions
+    actions[#actions+1]={"Спросить ИИ",function() self.owner:ask(p) end,164}
+    actions[#actions+1]={"Ещё",function()lookup.details(self,p) end,100}
+    local x=0
     for i,a in ipairs(actions) do
-        local x=pad+(i-1)*size
-        if i>1 then self:rect(x,bottom+9,1,37,BB.COLOR_GRAY_9) end
-        self:text(a[1],x,bottom,size,55,size<125 and 15 or 17,true,"center")
-        self:hit(x,bottom,size,55,a[2])
+        local size=#actions==4 and w*a[3]/544 or w/3
+        if i>1 then self:rect(x,bottom+10,1,36,BB.COLOR_GRAY_9) end
+        self:text(a[1],x,bottom,size,55,17,true,"center")
+        self:hit(x,bottom,size,56,a[2])
+        x=x+size
     end
 end
 function Panel:build()

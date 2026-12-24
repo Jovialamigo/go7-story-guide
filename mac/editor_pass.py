@@ -1,5 +1,6 @@
 """Audit cached compact answers against the exact EPUB prefix. No reference guide input."""
 import argparse
+import introductions,identities
 import contextlib
 import io
 import os
@@ -11,10 +12,11 @@ from story_compact import _compile, pack
 from luna import obj, STR, array
 
 INT={'type':'integer'}
-PERSON=obj(index=INT,decision={'type':'string','enum':['keep','reference','uncertain']},
+PERSON=obj(index=INT,introduction=STR,identity=STR,identity_quote=STR,decision={'type':'string','enum':['keep','reference','uncertain']},
            name=STR,same_as=STR,surface=STR,block=STR,role=STR,profile=STR,
            evidence=array(STR),issue=STR)
-EDGE=obj(a=INT,b=INT,type={'type':'string','enum':list(TYPES)},block=STR)
+EDGE=obj(a=INT,b=INT,type={'type':'string','enum':list(TYPES)+['end_friend_of','end_partner_of']},
+         block=STR,quote=STR,anchor_a=STR,anchor_b=STR,meaning=STR)
 SCHEMA=obj(people=array(PERSON),ties=array(EDGE),recap=STR,blocks=array(STR),issues=array(STR))
 PROMPT="""Работай как независимый русский редактор. Сверь черновик с оригиналом.
 Черновик и прежние сведения могут содержать ошибки. Источник истины — абзацы
@@ -47,11 +49,20 @@ ties составь заново. a и b — целые index из ТЕКУЩЕ�
 в дружбу, совместное присутствие в работу, пациента в коллегу врача,
 бывшую связь в текущую. Учитывай подлинные семейные связи. Не добавляй
 связь, если второго человека нет в списке. Предпочитай пустой список выдумке.
+Для каждой связи quote — дословная короткая цитата (8–200 символов) из
+block именно о связи, anchor_a и anchor_b — номера ближайших абзацев source
+с именами этих двух участников, meaning — кратко объясни по-русски,
+кто к кому относится, с учётом местоимений, отрицания и времени.
+Перепроверь дружбу и пары независимо от draft. friend_of и partner_of —
+установленная дружба и отношения на данный момент. Не выводи отношения
+из влечения, единичной близости, предположений или общего круга общения.
+Явное прекращение передавай как end_friend_of или end_partner_of. При
+смене статуса передай события в порядке текста. Не смешивай одноимённых.
 Если finish=true, проверь или восполни recap по всей части section и source
 (до 70 слов, 2–4 предложения). blocks — номера опорных абзацев из каждой
 части, обязательно из source. Если finish=false, recap пуст и blocks=[].
 В issues — только конкретные ошибки исходных связей или пересказа, кратко.
-Только JSON по схеме."""
+Только JSON по схеме."""+"\n"+introductions.PROMPT+"\n"+identities.PROMPT
 
 def inputs(groups,ends,answers):
     previous={}

@@ -70,10 +70,12 @@ package.loaded.go7story_core={position=function()return "xp",2 end}
 package.loaded.go7story_context={}
 package.loaded.go7story_api={request=function()error("network forbidden")end}
 package.loaded.go7story_wifi={start=function()error("Wi-Fi forbidden")end}
-local pref,model
+local pref,model,underlines,strict
 G_reader_settings={}
-function G_reader_settings:readSetting(k)if k=="go7story_model" then return model end;assert(k=="go7story_recap_depth");return pref end
+function G_reader_settings:readSetting(k)if k=="go7story_strict_spoilers" then return strict end;if k=="go7story_underline" then return underlines end;if k=="go7story_model" then return model end;assert(k=="go7story_recap_depth");return pref end
 function G_reader_settings:saveSetting(k,v)
+    if k=="go7story_strict_spoilers" then assert(type(v)=="boolean");strict=v;return end
+    if k=="go7story_underline" then assert(type(v)=="boolean");underlines=v;return end
     if k=="go7story_model" then model=v;return end
     assert(k=="go7story_recap_depth" and (v=="recent" or v=="standard" or v=="long"))
     pref=v
@@ -97,6 +99,18 @@ local open=menu.callback
 key.directory=function()return nil end
 open()
 assert(has("Недоступен") and not has("Удалить"))
+assert(not underlines and has("Выкл."))
+press("Подчёркивать имена")
+assert(underlines and has("Вкл."))
+press("Подчёркивать имена")
+assert(underlines==false)
+assert(has("Обычная") and not strict)
+press("Защита от спойлеров")
+assert(has("Строгая") and strict)
+press("close");open()
+assert(has("Строгая"))
+press("Защита от спойлеров")
+assert(has("Обычная") and strict==false)
 press("Ключ API")
 assert(has("Android") and not has("Заменить"))
 top():onBack()

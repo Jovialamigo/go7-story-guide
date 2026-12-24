@@ -15,6 +15,7 @@ local function note(text)
     UI:show(Info:new{text=text,timeout=4})
 end
 local function current(t)
+    if t.ctx and t.ctx.strict~=nil and t.ctx.strict~=require("go7story_spoilers").enabled() then return false end
     if t.profile and t.profile~=providers.selected() then return false end
     local ui=t.owner.ui
     if not ui or t.doc~=ui.document or not ui.rolling then return false end
@@ -119,6 +120,7 @@ local function launch(t,token,body)
         if response:sub(1,3)~="ok " then return fail(t,response) end
         closeBusy(t)
         if t.resume then return M.showResume(t,response:sub(4),true) end
+        if t.ctx.blocked and t.ctx.blocked(response:sub(4)) then return note("Ответ пока скрыт.") end
         t.owner:track(Viewer:new{title=t.profile.label.." · до стр. "..t.page,
             text=t.ctx.question.."\n\n"..response:sub(4),show_menu=false})
     end
@@ -196,6 +198,9 @@ function M.prepare(owner,person,question)
     local g=owner:read()
     local limit=xp and core.pageStart(doc,xp,page)
     local view=limit and g and core.visible(g,doc,limit,false)
+    if view and view.blocked and view.blocked(question) then
+        return note("В прочитанной части пока мало сведений.")
+    end
     local ctx=view and context.start(view,person and person.id,question,page)
     if not ctx then return note("Не удалось проверить текущую позицию и справочник.") end
     -- Old files lack a trustworthy lower bound. Omit their first scene.
@@ -279,7 +284,12 @@ end
 local function decode(t,answer)
     if type(answer)~="string" or #answer>3800 then return end
     local ok,body=pcall(require("dkjson").decode,answer)
-    if ok then return t.resume.decode(body,t.sources) end
+    if ok then
+        local result=t.resume.decode(body,t.sources)
+        local blocked=t.ctx.blocked
+        if result and blocked and (blocked(result.short) or blocked(result.detail)) then return end
+        return result
+    end
 end
 function M.showResume(t,answer,fresh,expanded)
     if not current(t) then return end

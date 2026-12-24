@@ -1,6 +1,7 @@
 """Generate a human-readable diff. Kept apart from spoiler-limited reading pages."""
 from html import escape
-import re
+import re,json
+from collections import Counter
 
 LABELS={
     'ambiguous':'Неоднозначное имя','published':'Опубликовано','no-mention':'В этом фрагменте имя не подтверждено',
@@ -13,7 +14,45 @@ STAGE={'editor':'первая сверка','proof':'повторная свер
 def plain(s):
     return escape(re.sub(r'\s+',' ',str(s)).strip()).replace('[','\\[').replace(']','\\]').replace('*','\\*')
 
+def draft_losses(audit,answers):
+    """Distinguish omitted proposals from rejected proposals and rewrites."""
+    from editor_apply import link_key
+    proposed=set()
+    ids={at:[p['id'] for p in raw['people']] for at,raw in answers.items()}
+    for row in audit:
+        at=row['at']
+        if row['kind']=='link' and 'proposal' in row:
+            t=row['proposal']
+            if all(type(t[k]) is int and 1<=t[k]<=len(ids[at]) for k in ('a','b')):
+                proposed.add((at,link_key(ids[at][t['a']-1],ids[at][t['b']-1],t['type'])))
+        if row['kind']=='person' and row['status']=='published':
+            old=answers[at]['people'][row['index']-1]
+            if old['profile'] and not row.get('profile'):
+                yield dict(at=at,kind='profile',status='empty-after-edit',index=row['index'])
+    for at,raw in answers.items():
+        for edge in raw['ties']:
+            if (at,link_key(edge['a'],edge['b'],edge['type'])) not in proposed:
+                yield dict(at=at,kind='link',status='omitted-by-editor',proposal=edge)
+
 def report(output,audit,queue,answers):
+    stats={kind:dict(Counter(row['status'] for row in audit if row['kind']==kind))
+           for kind in ('person','link','recap')}
+    losses=[{k:row[k] for k in ('at','kind','status','index','reason') if k in row}
+            for row in audit if row['kind'] in stats and row['status'] not in ('published','repeat')]
+    missing=list(draft_losses(audit,answers))
+    losses.extend(missing)
+    stats['draft']=dict(Counter(row['status'] for row in missing))
+    stats['by_type']=dict(Counter(x.get('proposal',x).get('type','?')+' / '+x['status']
+                                  for x in audit if x['kind']=='link'))
+    (output/'losses.json').write_text(json.dumps(dict(counts=stats,review=losses),
+                                     ensure_ascii=False,indent=2),encoding='utf-8')
+    lines=['# Контроль редактуры','',
+           'Считаются предложения по эпизодам. Отклонение может быть обоснованным.',
+           '', '| Группа | Решение | Число |','|---|---|---:|']
+    for group,counts in stats.items():
+        for status,n in sorted(counts.items()):
+            lines.append(f'| {group} | {status} | {n} |')
+    (output/'losses.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
     title='\n\n**Осторожно, спойлеры.** Здесь есть сведения обо всех обработанных фрагментах. В читалку этот файл не попадает. Объяснения модели могут содержать ошибки.\n'
     def entry(item):
         at=item['at']
@@ -23,7 +62,7 @@ def report(output,audit,queue,answers):
             t=item['proposal']
             def name(i):
                 return draft['people'][i-1]['primary']['name'] if type(i) is int and 1<=i<=len(draft['people']) else '?'
-            return '\n### '+at+' · '+plain(name(t['a']))+' → '+plain(name(t['b']))+'\n\nОтклонена противоречивая связь `'+plain(t['type'])+'`.\n'
+            return '\n### '+at+' · '+plain(name(t['a']))+' → '+plain(name(t['b']))+'\n\nСвязь `'+plain(t['type'])+'` · '+plain(item['status'])+' · '+plain(item.get('reason') or t.get('meaning',''))+'\n'
         if kind=='person':
             p=draft['people'][item['index']-1]
             old=' '.join((p['line'],p['profile']))

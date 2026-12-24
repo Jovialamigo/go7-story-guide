@@ -28,6 +28,11 @@ g.steps[3].recap="Вера вспоминает берег."
 local ctx,rows=R.collect(g,doc,xp(165),16)
 assert(ctx.first==12 and doc.read==4 and #rows==6 and rows[1].text==g.steps[3].recap)
 local body=api.payload(ctx,rows)
+local normalId=R.identity("sha",xp(165),ctx,rows)
+ctx.strict=true
+assert(R.identity("sha",xp(165),ctx,rows)~=normalId)
+ctx.strict=false
+assert(R.identity("sha",xp(165),ctx,rows)==normalId)
 assert(body:find("РАЗРЕШЕНО") and not body:find("ТЕКУЩАЯ") and not body:find("БУДУЩЕЕ"))
 assert(not body:find("Пересказ 20") and not body:find("Пересказ 162"))
 assert(not body:find("xp0160") and rows[#rows].label=="Стр. 15")

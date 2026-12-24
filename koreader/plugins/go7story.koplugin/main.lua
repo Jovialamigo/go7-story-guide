@@ -32,6 +32,7 @@ end
 function Guide:init()
     self:onDispatcherRegisterActions()
     self.ui.menu:registerToMainMenu(self)
+    require("go7story_reading").install(self)
     if self.ui.highlight then
         self.ui.highlight:addToHighlightDialog("go7story",function(reader)
             return {text="Справочник",show_in_highlight_dialog_func=function()
@@ -58,7 +59,8 @@ function Guide:onGo7Recap() self:open(nil,false,true); return true end
 
 function Guide:onGo7StoryResume()
     if not self.askjob and not pcall(Ask.resume,self) then
-        Ask.cancel(self)
+        self.underlines=nil
+    Ask.cancel(self)
         info("Не удалось проверить границы прочитанного текста.")
     end
     return true
@@ -82,6 +84,7 @@ function Guide:track(widget)
     UI:show(widget)
 end
 function Guide:dismiss()
+    self.underlines=nil
     Ask.cancel(self)
     if self.dialogs then
         local open={}

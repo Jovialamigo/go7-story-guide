@@ -6,7 +6,6 @@ from types import SimpleNamespace
 import editor_pass,editor_proof,editor_risk,editor_apply,editor_semantic,semantic_publish
 from codex_client import Client
 from epub_ru import Block
-from story_ru import plan
 from story_compact import _compile,pack
 from generate import write,load_guide
 from importance import select
@@ -37,9 +36,8 @@ def schedule(book,args):
     if book.blocks[-1].xp!='@end':
         book.index['@end']=len(book.blocks)
         book.blocks.append(Block(end+1,0,'@end','@end',''))
-    selected=edition.split(book,args,start,end)
-    if selected is not None:return selected
-    groups,ends=plan(book,start,end,len(book.blocks),args.window,args.window,args.window)
+    groups,ends=edition.split(book,args,start,end)
+    if getattr(args,"cuts",None) is not None or getattr(args,"scenes","auto")=="markers":return groups,ends
     if not groups:raise ValueError('В диапазоне нет текста')
     # A converter can put just the last few lines of a chapter in a new file.
     # Delay the entire episode to the later boundary, never expose the tail early.
@@ -109,7 +107,13 @@ def generate(book,args,work,groups,ends):
         write(final/'proposals.json',proposals)
         flags=SimpleNamespace(input=initial,result=final,readback=False,focus=False,compare=False,resolve=False)
         semantic_publish.finish(flags,book,spec,rows,jobs,proposals,client,SimpleNamespace(map=map))
+        identities=spec.get('identities')
+        intro=spec.get('introductions')
+        events=spec.get('relations',[])
         spec=load_guide(book,final/'reviewed.json')
+        spec['relations']=events
+        if identities:spec['identities']=identities
+        if intro:spec['introductions']=intro
     if not args.local_picks:
         report=select(client,spec,categorized=True,retry_individual=True)
         write(work/'selection.json',report)

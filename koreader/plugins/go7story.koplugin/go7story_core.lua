@@ -1,6 +1,7 @@
 -- Only data generated for these exact EPUB bytes is eligible.
 local names = require("go7story_names")
 local world=require("go7story_world")
+local spoilers=require("go7story_spoilers")
 local M = {}
 function M.digest(path)
     local append = require("ffi/sha2").sha256()
@@ -60,6 +61,7 @@ local function strings(t)
 end
 local function card(c)
     if type(c)~="table" or not text(c.id) or not text(c.name)
+        or (c.identity~=nil and not text(c.identity))
         or type(c.role)~="string" or type(c.current)~="string"
         or not strings(c.terms) or not strings(c.aliases) or not strings(c.links)
         or not array(c.history) or not array(c.highlights) then return false end
@@ -84,6 +86,12 @@ local function validStep(step,known,ids)
         active[id]=true
     end
     for id in pairs(changed) do if not active[id] then return end end
+    if step.relations~=nil and not array(step.relations) then return end
+    for _,r in ipairs(step.relations or {}) do
+        if type(r)~="table" or not active[r.a] or not active[r.b] or r.a==r.b
+            or not text(r.kind) or not text(r.forward) or not text(r.reverse)
+            or not text(r.xp) or not text(r.stop) or type(r.closed)~="boolean" then return end
+    end
     for _,s in ipairs(step.story or {}) do
         if type(s)~="table" or not text(s.id) or ids[s.id]
             or not ({thread=true,motive=true,cause=true,resolve=true})[s.kind]
@@ -129,6 +137,14 @@ function M.load(path,sha,doc)
         prev=xp
     end
     if g.stop~=nil and (g.stop~=prev or prev=="@end") then return nil,"anchor" end
+    if g.introductions~=nil then
+        if type(g.introductions)~="table" then return nil,"format" end
+        for id,value in pairs(g.introductions) do
+            if not (known[id] or index[id]) or (type(value)~="boolean" and value~="@end" and not valid(value)) then
+                return nil,"anchor"
+            end
+        end
+    end
     return g
 end
 
@@ -157,8 +173,10 @@ function M.pageStart(doc,xp,page)
 end
 
 function M.visible(g,doc,xp,done)
+    local updates=spoilers.enabled() and {}
     local cards,history,order,sections={},{},{},{}
     local versions,live,seen={},{},{}
+    local links,active={},{}
     local index=world.new()
     for _,step in ipairs(g.steps) do
         if step.xp=="@end" then
@@ -170,10 +188,27 @@ function M.visible(g,doc,xp,done)
         end
         for _,c in ipairs(step.changes) do
             local prev=cards[c.id]
+            if updates and prev and prev.current~=c.current and c.current~="" then updates[c.id]=true end
             if not prev or prev.current~=c.current then sections[c.id]=c.current_section or step.section end
             cards[c.id]=c
         end
         order=step.order
+        for _,edge in ipairs(step.relations or {}) do
+            local a,b=edge.a,edge.b
+            if a>b then a,b=b,a end
+            local id=a.."|"..b.."|"..edge.kind
+            if edge.closed then
+                if active[id] then
+                    active[id].ended=step.section or ""
+                    active[id].ending=edge
+                    active[id]=nil
+                end
+            elseif not active[id] then
+                local link={edge=edge,section=step.section or ""}
+                links[#links+1]=link
+                active[id]=link
+            end
+        end
         if step.recap then history[#history+1]={text=step.recap,section=step.section,xp=step.xp} end
         if step.recap then
             world.advance(index,step,#history)
@@ -207,7 +242,8 @@ function M.visible(g,doc,xp,done)
         if not cards[id] then return nil,"format" end
         list[#list+1]=cards[id]
     end
-    return {people=list,history=history,sections=sections,story=story,world=index}
+    return spoilers.project({people=list,relations=links,history=history,sections=sections,
+        story=story,world=index},g,doc,xp,done,updates)
 end
 
 function M.find(view,query)
@@ -222,17 +258,24 @@ function M.find(view,query)
             end
         end
     end
+    if #results==0 then
+        local bare=names.possessive(query)
+        if bare then return M.find(view,bare) end
+    end
     return results
 end
 
 -- Search only visible names and world entries. A literal passage in a
 -- completed recap is a fallback when a selection names no entity.
 function M.lookup(view,query)
+    if view.blocked and view.blocked(query) then return {} end
     local key=names.key(query)
     local results={}
     if key=="" then return results end
-    for _,card in ipairs(M.find(view,query)) do
-        results[#results+1]={person=card,label=card.name.." · Персонаж"}
+    local people=M.find(view,query)
+    for _,card in ipairs(people) do
+        local hint=#people>1 and card.role~="" and card.role or "Персонаж"
+        results[#results+1]={person=card,label=card.name.." · "..hint}
     end
     for _,item in ipairs(world.search(view.world,"all",query)) do
         for term in pairs(item.terms) do
@@ -243,6 +286,8 @@ function M.lookup(view,query)
         end
     end
     if #results==0 then
+        local bare=names.possessive(query)
+        if bare then return M.lookup(view,bare) end
         for i=#view.history,1,-1 do
             local e=view.history[i]
             if (" "..names.key(e.text).." "):find(" "..key.." ",1,true) then
@@ -271,6 +316,10 @@ function M.people(view,query,alpha)
             end
         end
         if match then result[#result+1]=p end
+    end
+    if #result==0 then
+        local bare=names.possessive(query)
+        if bare then return M.people(view,bare,alpha) end
     end
     if alpha then
         local keys={}
@@ -303,6 +352,7 @@ end
 function M.description(c)
     local body={}
     local function add(s) if s and s~="" then body[#body+1]=s end end
+    if c.identity~=c.role then add(c.identity) end
     add(c.role)
     if #c.aliases>0 then add("Другие имена · "..table.concat(c.aliases,", ")) end
     add(c.current)

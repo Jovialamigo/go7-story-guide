@@ -6,6 +6,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 python3 -B tests/check_mac.py
 python3 -B tests/check_11.py
+python3 -B tests/check_15.py
+luajit tests/reading.lua
+luajit tests/strict.lua
 python3 -B tests/check_world.py
 python3 -B tests/check_mentions.py
 luajit tests/mentions.lua

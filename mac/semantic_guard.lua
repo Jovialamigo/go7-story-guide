@@ -4,7 +4,7 @@ local g=assert(json.decode(io.read("*a")))
 local names,blocked={},{}
 local function collect(p)
     for _,n in ipairs(p.names) do
-        n.parts=true
+        n.parts=not (g.identity_check and n.whole)
         n.decline=true
         names[#names+1]=n
     end

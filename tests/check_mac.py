@@ -24,6 +24,39 @@ class MacTests(unittest.TestCase):
         return build(self.book,[['1:2','p1','Вера','Почтальон.'],['1:2','*','','Вера ждёт поезд.'],
             ['2:2','p1','~','Встречает брата.'],['2:2','p2','Илья','Брат Веры.'],
             ['2:2','*','','Илья получает письмо.']])
+    def test_identity_clock(self):
+        import identities,editor_pass
+        self.assertIn("identity",editor_pass.PERSON["required"])
+        spec=self.compile()
+        row=dict(kind='person',status='published',stage='editor',at='1:2',blocks=['1:1'],
+                 id='p1',role='Почтальон.',index=1)
+        entry=dict(index=1,decision='keep',identity='Городской почтальон.',identity_quote='ждала поезд')
+        edits={'1:2':dict(people=[entry])}
+        def run():
+            spec.pop('identities',None)
+            identities.collect(self.book,spec,self.groups,edits,[row])
+            return [s['changes'][0]['identity'] for s in pack(self.book,spec)['steps']]
+        self.assertEqual(run(),[entry['identity']]*2)
+        entry['identity']='Её брат Илья.'
+        self.assertEqual(run(),['Почтальон.']*2)
+        entry.update(identity='Неподтверждённое изменение.',identity_quote='сразу вскрыл')
+        self.assertEqual(run(),['Почтальон.']*2)
+        entry['identity_quote']='ждала поезд'
+        row['stage']='proof'
+        self.assertEqual(run(),['Почтальон.']*2)
+        row['stage']='editor'
+        row['blocks']=['1:2']
+        self.assertEqual(run(),['Почтальон.']*2)
+        steps=pack(self.book,self.compile())['steps']
+        change=dict(id='p1',xp=steps[1]['xp'],name='Вера',identity='Сестра Ильи.')
+        identities.publish(steps,[change],manual=True)
+        self.assertEqual(steps[0]['changes'][0]['identity'],'Почтальон.')
+        self.assertEqual(steps[1]['changes'][0]['identity'],'Сестра Ильи.')
+        with self.assertRaises(ValueError):
+            identities.publish(steps,[dict(change,xp=steps[0]['xp'],identity='Её брат Илья.')],manual=True)
+        with self.assertRaises(ValueError):
+            identities.publish(steps,[dict(change,name='Другая')],manual=True)
+
     def test_story_evidence_and_resolutions(self):
         import narrative
         from flash_adapter import matches

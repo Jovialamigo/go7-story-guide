@@ -79,6 +79,25 @@ class Client:
         flash=payload['model']==FLASH
         body=flash_adapter.request(payload,encode) if flash else payload
         file=self.cache/(hashlib.sha256(encode(body).encode()).hexdigest()+'.json')
+        if not file.exists() and self.args.offline and stage.startswith(('editor ','world ')):
+            # Reconstruct only exact historical payloads, newest first.
+            from copy import deepcopy
+            import identities,introductions
+            legacy=deepcopy(payload)
+            key='entries' if stage.startswith('world ') else 'people'
+            for extra,fields in ((identities.PROMPT,('identity','identity_quote')),
+                                 (introductions.PROMPT,('introduction',))):
+                if extra not in prompt:continue
+                item=legacy['schema']['properties'][key]['items']
+                for field in fields:
+                    item['properties'].pop(field)
+                    item['required'].remove(field)
+                legacy['system']=legacy['system'].replace('\n'+extra,'')
+                if extra==introductions.PROMPT:
+                    legacy['data'].pop('awaiting_introduction',None)
+                previous=flash_adapter.request(legacy,encode) if flash else legacy
+                file=self.cache/(hashlib.sha256(encode(previous).encode()).hexdigest()+'.json')
+                if file.exists():break
         if file.exists():
             self.hits+=1
             return json.loads(file.read_text())['answer']

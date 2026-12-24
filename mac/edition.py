@@ -54,7 +54,10 @@ def split(book,args,start,end):
             raise ValueError('Закреплённый эпизод длиннее окна. Увеличь --window.')
         return groups,set(cuts)
     if mode=='sections' or (mode=='auto' and not (numbered>=2 and any(map(marker,blocks)))):
-        return None
+        from itertools import groupby
+        groups=[part for _,chunk in groupby(blocks,key=lambda b:b.doc)
+                for part in balanced(list(chunk),args.window)]
+        return groups,{g[-1].key for g in groups}
     groups=[]
     pending=[]
     size=0
@@ -62,7 +65,7 @@ def split(book,args,start,end):
         if len(b.text)>args.window:raise ValueError('Абзац длиннее окна. Увеличь --window.')
         heading=b.num==1 and (NUMBERED.match(b.text) or CHAPTER.match(b.text) or
                     (b.doc not in book.continuations and CHAPTER.match(book.titles[b.doc])))
-        if pending and (heading or size+len(b.text)>args.window or
+        if pending and (heading or
                         (marker(b) and not marker(pending[-1]))):
             if all(marker(x) for x in pending):
                 if size+len(b.text)>args.window:raise ValueError('Увеличь окно после разделителя')
@@ -70,6 +73,7 @@ def split(book,args,start,end):
                 groups.append(pending);pending=[];size=0
         pending.append(b);size+=len(b.text)
     if pending:groups.append(pending)
+    groups=[part for g in groups for part in balanced(g,args.window)]
     return groups,{group[-1].key for group in groups}
 
 def read_edits(book,path):
@@ -115,3 +119,34 @@ def profile(book,args,groups):
     return dict(getattr(args,'edits_data',None) or {},sha256=book.id,
                 start=groups[0][0].doc,end=groups[-1][-1].doc,
                 roles=getattr(args,'roles',False),cuts=[g[-1].key for g in groups])
+
+def balanced(blocks, maximum):
+    """Minimum count of bounded windows, then choose near-equal paragraph cuts.
+
+    The suffix table prevents a local choice from forcing an extra window.
+    Long single paragraphs are never silently truncated.
+    """
+    from bisect import bisect_right
+    prefix=[0]
+    for b in blocks:
+        if len(b.text)>maximum:
+            raise ValueError(f'Абзац {b.key} длиннее окна. Увеличьте --window.')
+        prefix.append(prefix[-1]+len(b.text))
+    n=len(blocks)
+    need=[0]*(n+1)
+    for i in range(n-1,-1,-1):
+        need[i]=1+need[bisect_right(prefix,prefix[i]+maximum)-1]
+    left=0
+    while left<n:
+        count=need[left]
+        if count==1:
+            yield blocks[left:]
+            break
+        target=(prefix[n]-prefix[left])/count
+        high=bisect_right(prefix,prefix[left]+maximum)-1
+        def penalty(i):
+            dist=abs(prefix[i]-prefix[left]-target)
+            return dist-(target*.12 if DIVIDER.fullmatch(blocks[i].text) else 0)
+        right=min((i for i in range(left+1,high+1) if need[i]<count),key=penalty)
+        yield blocks[left:right]
+        left=right

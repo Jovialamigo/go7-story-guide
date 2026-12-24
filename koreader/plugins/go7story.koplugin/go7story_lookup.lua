@@ -65,6 +65,23 @@ function M.choose(panel,results)
     menu(panel,"Справочник · выберите запись",results,function(r)return r.label end,show,1)
 end
 
+function M.details(panel,person)
+    local reading=require("go7story_reading")
+    menu(panel,person.name,{"Связи и источники","Мои выделения"},function(r)return r end,function(row)
+        local limit=current(panel)
+        if not limit then return note("Откройте справочник заново.") end
+        local text
+        if row=="Мои выделения" then
+            text=table.concat(reading.notes(panel.owner.ui,panel.view,person,limit),"\n\n")
+            if text=="" then return note("В прочитанных выделениях имя не найдено.") end
+        else
+            text=reading.relationships(panel.view,person,panel.doc,limit)
+            if text=="" then return note("Пока нет подтверждённых связей.") end
+        end
+        panel.owner:track(require("ui/widget/textviewer"):new{title=row.." · "..person.name,text=text})
+    end,1)
+end
+
 function M.open(panel,item)
     local limit=current(panel)
     if not limit then return note("Позиция изменилась. Откройте справочник заново.") end
@@ -72,7 +89,7 @@ function M.open(panel,item)
     local hits=mentions.list(g,panel.view,doc,limit,item)
     if #hits==0 then return note("До этой страницы нет однозначных упоминаний.") end
     local results=require("go7story_results"):new{
-        owner=panel.owner,doc=doc,guide=g,limit=limit,hits=hits,subject=item.name,
+        owner=panel.owner,doc=doc,guide=g,limit=limit,blocked=panel.view.blocked,hits=hits,subject=item.name,
         valid=function() return current(panel)==limit end,
     }
     if #results.groups==0 then

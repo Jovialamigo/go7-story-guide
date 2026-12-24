@@ -27,7 +27,11 @@ line — одна точная подсказка, кто это, до 12 сло
 Уточняй, когда и в каких обстоятельствах возникло чувство. Сохраняй указания на его длительность и перемены.
 ties — новые доказанные устойчивые связи. a относится к b как type из types,
 мать или отец всегда a, ребёнок b. Учитывай диалог о родителях. Не превращай
-разовую помощь в дружбу. Приводи номера абзацев в blocks.
+разовую помощь в дружбу. Приводи номера абзацев в blocks. Проверяй и ранее
+известные дружеские и романтические связи. Явное прекращение передавай как
+end_friend_of или end_partner_of. Гипотезы, шутки и слухи пропускай.
+Включай обоих участников в people. Не раскрывай ещё не названные фамилии.
+Для одноимённых героев используй отдельные id и дай контекст в line.
 Если finish=false, recap строго {"text":"","blocks":[]}. При finish=true дай
 пересказ всей части (earlier и new) в 3–4 коротких предложениях до 70 слов,
 от завязки до последствий. Для каждого фрагмента укажи опорные абзацы в blocks.
@@ -49,7 +53,7 @@ def pack(group):
 def prompts(session,group,earlier,known,previous,links,finish,types):
     data = dict(new=pack(group),earlier=[pack(g) for g in earlier] if finish else [],
                 known=dict(known),previous=previous if finish else '',links=list(links),
-                finish=finish,types=list(types))
+                finish=finish,types=list(types)+["end_friend_of","end_partner_of"])
     key = group[-1].key
     raw = session.ask('compact-draft '+key,RULES,RESULT,data)
     prompt,schema=VERIFY,RESULT

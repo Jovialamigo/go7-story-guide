@@ -36,6 +36,13 @@ function M.key(s,capitals,starts,ends)
     return table.concat(out)
 end
 
+-- A second lookup only. Preserve internal apostrophes, e.g. O’Connor’s.
+function M.possessive(s)
+    if type(s)~="string" then return end
+    local bare,n=s:gsub("’","'"):gsub("([a-zA-Z])'[sS]%s*%p*%s*$","%1")
+    if n==1 then return bare end
+end
+
 local function ends(w,...)
     for i=1,select("#",...) do
         local suffix=select(i,...)

@@ -57,6 +57,7 @@ function Results:load(page)
     while i<=total do
         local hit=self.hits[self.oldest and total+1-i or i]
         local row=mentions.read(self.guide,self.doc,self.limit,hit)
+        if row and self.blocked and self.blocked(row.text) then row=nil end
         if row then
             local group=groups[#groups]
             if not group or group.page~=row.page then
@@ -106,7 +107,9 @@ function Results:neighbor(row,n)
     local chapter=fragment(row.xp)
     local xp=self.guide.mentions.points[n]
     if chapter and xp and chapter==fragment(xp) then
-        return mentions.paragraph(self.guide,self.doc,self.limit,n)
+        local nextRow=mentions.paragraph(self.guide,self.doc,self.limit,n)
+        if nextRow and self.blocked and self.blocked(nextRow.text) then return end
+        return nextRow
     end
 end
 
@@ -135,6 +138,7 @@ function Results:preview(group,index)
     local hit=group.items[index]
     local function read()
         local row=mentions.read(self.guide,self.doc,self.limit,hit)
+        if row and self.blocked and self.blocked(row.text) then row=nil end
         if row and row.page==group.page then return row end
     end
     local row=read()

@@ -1,5 +1,6 @@
 """Chronological, source-backed world and plot index for an existing guide."""
 import json, subprocess
+import introductions
 from pathlib import Path
 import re
 from deepseek_flash import field
@@ -8,7 +9,7 @@ from story_ru import norm, literal, forms
 
 KINDS=('place','organization','object','concept','plot')
 PROOF=obj(block=STR,quote=STR)
-ENTRY=obj(kind=dict(STR,enum=list(KINDS)),name=STR,mention=STR,text=STR,proof=PROOF)
+ENTRY=obj(introduction=STR,kind=dict(STR,enum=list(KINDS)),name=STR,mention=STR,text=STR,proof=PROOF)
 LINK=obj(left=STR,right=STR,text=STR,proof=PROOF)
 SCHEMA=obj(entries=array(ENTRY),links=array(LINK))
 PROMPT="""Составь короткие справочные карточки мира для читателя романа.
@@ -35,7 +36,7 @@ name двух plot, известных раньше или введённых с
 дословная proof.quote из source, подтверждающая пересечение. Совпадение места,
 времени, темы или общих слов недостаточно. Не предсказывай будущую связь.
 Не повторяй старую связь без новых сведений. Если доказательства нет, верни [].
-Перед ответом сверь названия, написание имён, номера абзацев и цитаты."""
+Перед ответом сверь названия, написание имён, номера абзацев и цитаты."""+"\n"+introductions.PROMPT
 
 def scenes(book,spec):
     if not spec.get('start'):raise ValueError('Укажи начало повествования через --start')
@@ -49,7 +50,8 @@ def scenes(book,spec):
         left=end
 
 def check(row,source,link=False,paragraph=False):
-    if not isinstance(row,dict) or set(row)!=(set(LINK['properties']) if link else set(ENTRY['properties'])):
+    required=set(LINK['properties'] if link else ENTRY['properties'])
+    if not isinstance(row,dict) or set(row) not in (required,required-{'introduction'}):
         raise ValueError('неверные поля')
     proof=row['proof']
     if not isinstance(proof,dict) or not isinstance(proof.get('block'),str):
@@ -70,17 +72,21 @@ def check(row,source,link=False,paragraph=False):
         if not paragraph and not literal(row['mention'],quote):raise ValueError('нет упоминания в цитате')
 
 def generate(book,spec,client):
+    pending=set()
     known={k:{} for k in KINDS}
     records=[]
     before=client.calls,client.hits
     for at,source in scenes(book,spec):
         data=dict(source=source,known={k:list(v) for k,v in known.items() if k!='plot'},
                   plots=dict(known['plot']))
+        if pending:data['awaiting_introduction']=sorted(pending)
         answer=client.ask('world '+at,PROMPT,SCHEMA,data)
         records.append(dict(at=at,**answer))
         for row in answer['entries'][:10]:
             try:check(row,source)
             except ValueError:continue
+            if row.get('introduction'):pending.discard(row['name'])
+            elif 'introduction' in row and row['name'] not in known[row['kind']]:pending.add(row['name'])
             known[row['kind']][row['name']]=row['text']
     spec['world']=dict(sha256=book.id,episodes=records)
     print(f'Мир книги · эпизодов {len(records)}, новых запросов {client.calls-before[0]}, из кеша {client.hits-before[1]}.',flush=True)
@@ -104,7 +110,7 @@ def witness(row,source,link=False):
     check(sample,source,link,paragraph=True)
     return key
 
-def publish(book,spec,steps,review):
+def publish(book,spec,steps,review,intro=None):
     index=spec['world']
     if index['sha256']!=book.id:raise ValueError('Мир книги относится к другому изданию')
     records=index['episodes']
@@ -132,14 +138,14 @@ def publish(book,spec,steps,review):
                     continue
                 text=row['text'] if link else row['name']+' '+row['text']
                 checks.append(dict(through=i,text=text))
-                candidates.append((tag,step,link,row))
+                candidates.append((tag,step,link,row,key))
     guard=subprocess.run(['luajit','semantic_guard.lua'],cwd=Path(__file__).parent,
                          input=json.dumps(dict(entities=spec['guide']['entities'],summaries=checks,by_index=True),
                                           ensure_ascii=False),text=True,check=True,capture_output=True)
     blocked=set(json.loads(guard.stdout))
-    variants=forms({r['name'] for _,_,link,r in candidates if not link})
+    variants=forms({r['name'] for _,_,link,r,_ in candidates if not link})
     ids={}
-    for n,(tag,step,link,row) in enumerate(candidates,1):
+    for n,(tag,step,link,row,key) in enumerate(candidates,1):
         try:
             if n in blocked:raise ValueError('будущее имя')
             if link:
@@ -153,6 +159,7 @@ def publish(book,spec,steps,review):
                 name,kind=row['name'],row['kind']
                 uid=ids.setdefault((kind,norm(name)),'w'+str(len(ids)+1))
                 if any(e['id']==uid for e in step.get('world',[])):raise ValueError('повтор карточки')
+                if intro is not None:introductions.record(book,intro,uid,row,ranges[key])
                 terms=set(variants.get(name,[]))|{norm(name)}
                 if kind!='plot':
                     mention=norm(row['mention'])

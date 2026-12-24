@@ -19,6 +19,17 @@ def normal(s):
     return unicodedata.normalize('NFC',s).casefold().replace('ё','е').replace('\u0301','')
 
 
+def date_heading(book,doc):
+    blocks=getattr(book,'by_doc',{}).get(doc,[])
+    if not blocks:return ''
+    value=normal(blocks[0].text.strip())
+    months="январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь".split()
+    english="january february march april may june july august september october november december".split()
+    match=re.fullmatch(r'\(?([а-яa-z]+)\s+([0-9]{4})\)?',value)
+    if match and match[1] in english+months:
+        return months[(english+months).index(match[1])%12]+' '+match[2]
+    return ''
+
 def labels(book,docs):
     """Only output structural labels. Chapter titles may contain spoilers."""
     titles=getattr(book,'titles',{})
@@ -39,6 +50,8 @@ def labels(book,docs):
             out[doc]=f'Глава {number}' if number else f'Раздел {doc}'
         else:
             out[doc]=parent or f'Раздел {doc}'
+        date=date_heading(book,doc)
+        if date:out[doc]+=' · '+date
     return out
 
 

@@ -94,18 +94,25 @@ def pack(book,spec,review=None):
     import revisions
     original=spec
     spec=revisions.apply(book,spec,steps)
+    import relations
+    relations.publish(book,original,steps)
     if spec.get('story'):
         from narrative import publish
         publish(book,spec,steps,review if review is not None else [])
+    import introductions
+    intro=dict(original.get('introductions',{}))
     if original.get('world'):
         import world
         # Check names at their original timestamps, even with added checkpoints.
-        world.publish(book,original,steps,review if review is not None else [])
+        world.publish(book,original,steps,review if review is not None else [],intro)
     result=dict(format='go7.story',version=1,sha256=book.id)
     if spec.get('start'):result['start']=spec['start']
     if spec.get('end')==steps[-1]['xp'] and spec['end']!='@end':
         result['stop']=spec['end']
+    import identities
+    identities.publish(steps,original.get('identities',[]))
     result['steps']=steps
+    introductions.publish(result,intro)
     result["mentions"]=mentions.build(book,result)
     return result
 
@@ -134,7 +141,7 @@ def export(book,spec,output,review_path=None,work_file=None):
     return path
 
 
-def reindex(book,source,output):
+def reindex(book,source,output,intro_path=None,identity_path=None):
     if source.stat().st_size>MAX:
         raise ValueError('Справочник больше 16 МиБ')
     package=json.loads(source.read_bytes())
@@ -143,6 +150,12 @@ def reindex(book,source,output):
         raise ValueError('Выберите готовый файл .go7.json')
     index=mentions.build(book,package)
     package['mentions']=index
+    if intro_path:
+        import introductions
+        introductions.reviewed(book,package,intro_path)
+    if identity_path:
+        import identities
+        identities.reviewed(book,package,identity_path)
     raw=encode(package).encode('utf-8')
     if len(raw)>MAX:raise ValueError('Справочник с индексом больше 16 МиБ')
     with safe_output.locked(guide_path(book,output).parent):

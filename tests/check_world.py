@@ -25,6 +25,17 @@ class WorldTests(unittest.TestCase):
         self.episodes[1]['entries'].append(second)
         self.episodes[1]['links'].append(dict(left='Путь домой',right='Доставка',text='Встреча на станции.',proof=proof))
         self.spec['world']=dict(sha256=self.book.id,episodes=self.episodes)
+    def test_introductions(self):
+        a,b=self.episodes
+        a['entries'][0]['introduction']=''
+        b['entries'][0]['introduction']=b['entries'][0]['proof']['quote']
+        package=pack(self.book,self.spec)
+        name=package['steps'][0]['world'][0]['id']
+        pos=self.book.index[b['entries'][0]['proof']['block']]
+        self.assertEqual(package['introductions'][name],self.book.blocks[pos+1].xp)
+        self.assertNotIn('introduction',package['steps'][0]['world'][0])
+        b['entries'][0]['introduction']='Нет такого абзаца в книге.'
+        self.assertFalse(pack(self.book,self.spec)['introductions'][name])
     def test_graph(self):
         a,b=pack(self.book,self.spec)['steps']
         self.assertNotIn('bridges',a)

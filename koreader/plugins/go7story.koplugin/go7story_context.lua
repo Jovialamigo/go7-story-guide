@@ -122,7 +122,7 @@ function M.start(view,person_id,question,page)
     if not focus and recentQuestion(query) then
         local recent={}
         for i=math.max(1,#history-1),#history do recent[#recent+1]=recap(history[i],i) end
-        return {cards={},facts=recent,fragments={},page=page,question=question,
+        return {strict=view.strict or false,blocked=view.blocked,cards={},facts=recent,fragments={},page=page,question=question,
             recent=true,next=page-1}
     end
     local score=ranker(question,focus)
@@ -180,7 +180,7 @@ function M.start(view,person_id,question,page)
             keep(facts,1,1,e.section,cut(e.text,1400))
         end
     end
-    return {cards=cards,facts=facts,fragments={},page=page,question=question,
+    return {strict=view.strict or false,blocked=view.blocked,cards=cards,facts=facts,fragments={},page=page,question=question,
             person=focus and focus.name,topic=topic,score=score,next=page-1,kind=kind,reasonFallback=reasonFallback}
 end
 
@@ -282,7 +282,7 @@ function M.batch(ctx,doc,xp,batch)
     return ctx.next<1
 end
 
-function M.sources(ctx)
+local function sources(ctx)
     local list={}
     for _,group in ipairs({ctx.cards,ctx.facts,ctx.fragments}) do
         local best=group[1] and group[1].score
@@ -306,5 +306,8 @@ function M.sources(ctx)
         list[pos]={id=pos,label=direct.label,text=direct.text}
     end
     return list
+end
+function M.sources(ctx)
+    return require("go7story_spoilers").sources(ctx.blocked,sources(ctx))
 end
 return M
