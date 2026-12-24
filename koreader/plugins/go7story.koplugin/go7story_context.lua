@@ -2,6 +2,7 @@
 -- Never use the full JSON, the EPUB title, the TOC or annotation files.
 local names=require("go7story_names")
 local M={}
+local evidence=require("go7story_evidence")
 local stop={}
 for s in ("кто что это эта этот как его она они мне уже где для или почему зачем когда про чем чего есть был была было какие какой какая который очень откуда себя мог дай расскажи напомни объясни кратко книге зовут звали знает знаем было случилось произошло герой сейчас здесь ним него ему ней"):gmatch("%S+") do stop[s]=true end
 local function words(s,normalized)
@@ -87,6 +88,29 @@ local function recap(e,i)
     return {text=cut(e.text,1400),label=e.section.." · Эпизод "..i,score=10}
 end
 
+-- Group only still-visible motives from the same decision. A resolved
+-- sibling must never reappear when asking about a remaining motive.
+local function groupMotives(story)
+    local result,groups={},{}
+    for _,row in ipairs(story or {}) do
+        local item=row.item
+        if item.kind=="motive" and item.decision and item.actor then
+            local key=table.concat({row.episode,item.actor,item.decision},"\0")
+            local group=groups[key]
+            if not group then
+                group={episode=row.episode,item={kind="motive",actor=item.actor,text=item.text}}
+                groups[key]=group
+                result[#result+1]=group
+            elseif #group.item.text+#item.text<1700 then
+                group.item.text=group.item.text.."\n"..item.text
+            end
+        else
+            result[#result+1]=row
+        end
+    end
+    return result
+end
+
 function M.start(view,person_id,question,page)
     local focus
     for _,p in ipairs(view.people) do
@@ -122,11 +146,13 @@ function M.start(view,person_id,question,page)
         end
     end
     -- Only current, already visible versions of motives and open questions.
-    local why=query:find("почему") or query:find("зачем") or query:find("причин")
+    local kind,reasonFallback=evidence.kind(query)
+    local why=kind=="reason" or reasonFallback
     local people={}
     for _,p in ipairs(view.people) do people[p.id]=p.name end
-    for i=#(view.story or {}),1,-1 do
-        local row=view.story[i]
+    local story=groupMotives(view.story)
+    for i=#story,1,-1 do
+        local row=story[i]
         local item=row.item
         local who=people[item.actor]
         local value=item.text or ""
@@ -136,7 +162,7 @@ function M.start(view,person_id,question,page)
         if focus and focus.id==item.actor then weight=weight+3 end
         if why and weight>0 and (item.kind=="motive" or item.kind=="cause") then weight=weight+5 end
         local title=({thread="Открытый вопрос",motive="Мотив",resolve="Итог",cause="Причина и следствие"})[item.kind]
-        keep(facts,3,weight,title.." · Эпизод "..row.episode,cut(value,1000))
+        keep(facts,3,weight,title.." · Эпизод "..row.episode,cut(value,item.kind=="motive" and 1900 or 1000))
     end
     local topic,topScore=nil,0
     for i=#view.history,1,-1 do
@@ -155,7 +181,7 @@ function M.start(view,person_id,question,page)
         end
     end
     return {cards=cards,facts=facts,fragments={},page=page,question=question,
-            person=focus and focus.name,topic=topic,score=score,next=page-1}
+            person=focus and focus.name,topic=topic,score=score,next=page-1,kind=kind,reasonFallback=reasonFallback}
 end
 
 -- Named queries use the index. For a topic found in a completed recap
@@ -165,6 +191,7 @@ function M.indexed(ctx,g,view,doc,person)
     if not g.mentions then return false end
     local focus
     for _,p in ipairs(view.people) do if p.id==person then focus=p;break end end
+    ctx.direct=evidence.find(ctx,g,view,doc,ranker)
     local found,named=require("go7story_passages").find(ctx,g,view,doc,focus,ranker)
     if found or named then return found end
     local i=ctx.topic
@@ -237,6 +264,9 @@ function M.batch(ctx,doc,xp,batch)
                     local buf=""
                     local function consider()
                         local n=ctx.score(buf)
+                        if ctx.kind and n>0 then
+                            n=n+evidence.score(ctx.kind,names.key(buf))
+                        end
                         if n>best then best,chunk=n,buf end
                     end
                     for word in text:gmatch("%S+") do
@@ -262,6 +292,18 @@ function M.sources(ctx)
                 list[#list+1]={id=#list+1,label=row.label,text=row.text}
             end
         end
+    end
+    if ctx.direct then
+        local direct=ctx.direct
+        local count,last=0,nil
+        for i,r in ipairs(list) do
+            if r.label:find("^Стр%.") then
+                if r.text:find(direct.text,1,true) then return list end
+                count,last=count+1,i
+            end
+        end
+        local pos=count>=3 and last or #list+1
+        list[pos]={id=pos,label=direct.label,text=direct.text}
     end
     return list
 end

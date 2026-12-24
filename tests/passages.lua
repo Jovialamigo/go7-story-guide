@@ -88,3 +88,34 @@ g.mentions=nil
 assert(query("Где Вера?").fragments[1].text:find("Вера"))
 assert(query("Что произошло недавно?").recent and d.reads==2)
 print("Joint scenes, adjacent dialogue, topic, recency, budget, fallback and spoiler boundary OK")
+local direct,doc,gg=fixture({"ЗАПРЕТ","Нас было трое, Вера руководила группой.",
+    "Встреча в лесу.","Вера вышла, чтобы укрыться. Кроме того, она боялась ветра.",
+    "Вера вышла.","Вера руководила ЗАПРЕТ"},6)
+gg.mentions.signals={role={2,6},reason={4}}
+v.history={{xp=3,section="A",text="Вера во главе группы."},
+           {xp=6,section="B",text="Вера вышла укрыться от ветра."}}
+local role,raw=direct("Кто руководит группой?")
+assert(role.direct and role.direct.n==2 and raw:find("Нас было трое"))
+local motive,answer=direct("Почему Вера вышла?")
+assert(motive.direct and motive.direct.n==4 and answer:find("Кроме того"))
+doc.limit=4
+v.history[2]=nil
+local before,payload=direct("Почему Вера вышла?")
+assert(not before.direct and not payload:find("боялась"))
+print("Early confirmations, secondary motives and rollback OK")
+local feeling,fd,fg=fixture({"ЗАПРЕТ","Вера пришла домой.",
+    "В тот момент Вера рассердилась.","Вера вышла, чтобы собрать вещи.",
+    "Вера ушла.","На миг Вера испытала радость. ЗАПРЕТ"},6)
+fg.mentions.signals={role={},reason={4}}
+fg.mentions.temporal={3,6}
+v.history={{xp=6,section="A",text="Вера пришла домой и рассердилась."}}
+local r,body=feeling("Почему Вера рассердилась?")
+assert(r.direct and r.direct.n==3 and body:find("В тот момент"))
+assert(not body:find("ЗАПРЕТ"))
+fg.mentions.temporal=nil
+assert(feeling("Почему Вера рассердилась?").direct.n==4)
+fg.mentions.temporal={3,6}
+fd.limit=3;v.history={}
+local back,oldbody=feeling("Почему Вера рассердилась?")
+assert(not back.direct and not oldbody:find("В тот момент"))
+print("Emotional scope, legacy lookup, future and rollback OK")

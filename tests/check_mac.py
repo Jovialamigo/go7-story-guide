@@ -72,6 +72,28 @@ class MacTests(unittest.TestCase):
         self.assertEqual([x['kind'] for x in b['story']],['motive'])
         self.assertIn('несовместимая ссылка на линию',[r['reason'] for r in review])
 
+    def test_independent_motives(self):
+        import narrative
+        from flash_adapter import matches
+        def reason(text,quote):
+            return dict(text=text,evidence=[dict(block='1:1',quote=quote)])
+        item=dict(kind='motive',actor='Вера',prior='',effect='',
+                  **reason('Ждёт поезд, чтобы уехать.','ждала поезд'),
+                  additional=[reason('Осталась ради письма.','забрать письмо'),
+                              reason('Скрытый мотив.','тайна будущего')])
+        self.assertTrue(matches(item,narrative.MODEL_ITEM))
+        active,review={},[]
+        rows=narrative.advance(active,'1:1',[item],dict(section=[],
+            source={'1:1':'Вера ждала поезд, но осталась, чтобы забрать письмо.'}),review)
+        self.assertEqual(len(review),1)
+        self.assertEqual([x['id'] for x in rows],['1:1.1','1:1.1.m1'])
+        self.assertEqual(set(active),{'1:1.1','1:1.1.m1'})
+        resolution=dict(kind='resolve',actor='Вера',prior='1:1.1',effect='',
+                        text='Поезд пришёл.',evidence=[dict(block='2:1',quote='поезд пришёл')])
+        narrative.advance(active,'2:1',[resolution],dict(section=[],
+            source={'2:1':'Вера увидела, что поезд пришёл.'}),review)
+        self.assertEqual(set(active),{'1:1.1.m1'})
+
     def test_story_scene_without_character(self):
         from scene_sample import create
         create(self.epub)

@@ -41,7 +41,13 @@ local function reply(data)
     local obj={choices={{finish_reason="stop",message={content=json.encode(data)}}}}
     return api.answer(json.encode(obj),list)
 end
-assert(reply{answer="Иван",refs={1}}:find("Иван"))
+local rendered=assert(reply{claims={{kind="fact",text="Иван",refs={1}},
+    {kind="inference",text="Он ждал.",refs={1,2}}}})
+assert(rendered:find("Иван [1]",1,true) and rendered:find("Предположение · Он ждал. [1, 2]",1,true))
+assert(not reply{claims={{kind="fact",text="неверно",refs={1,99}}}})
+assert(not reply{claims={{kind="guess",text="догадка",refs={1}}}})
+assert(not reply{claims={{kind="fact",text="нет ссылок",refs={}}}})
+assert(not reply{claims={{kind="fact",text="дробь",refs={1.5}}}})
 assert(not reply{answer="Иван",refs={99}})
 assert(not reply{answer="Иван"})
 assert(reply{unknown=true}:find("недостаточно"))
@@ -63,3 +69,32 @@ if arg[2] then
     assert(sources[1].text:find("Эрб") and sources[1].text:find("Отец"))
 end
 print("Context boundary, relevance, sources, endpoint and key checks OK")
+view.story={{episode=1,item={actor=1,kind="motive",decision="A",text="Она берегла письмо."}},
+            {episode=1,item={actor=1,kind="motive",decision="A",text="Она боялась дождя."}}}
+local multi=context.start(view,1,"Почему она берегла письмо?",3)
+assert(multi.facts[1].text:find("боялась дождя"))
+assert(not view.story[1].item.text:find("боялась"))
+
+-- Preserve independent reasons, time qualifiers and negation. Duplicate
+-- statements can have distinct sources, all of which still need validation.
+local function fact(s,n)
+    return {kind="fact",text=s,refs={n}}
+end
+local dedup=assert(reply{claims={
+    fact("Вера ждала поезд.",1),fact(" Вера  ждала поезд ",2),
+    fact("Позже Вера ждала поезд.",2),fact("Вера не ждала поезд.",1)}})
+assert(dedup:find("Вера ждала поезд. [1, 2]",1,true))
+assert(dedup:find("Позже Вера ждала поезд.",1,true))
+assert(dedup:find("Вера не ждала поезд.",1,true))
+assert(select(2,dedup:gsub("ждала поезд",""))==3)
+assert(not reply{claims={fact("Вера ждала.",1),fact("Вера ждала.",99)}})
+local different=assert(reply{claims={fact("Она боялась ветра.",1),fact("Она боялась холода.",2)}})
+assert(different:find("ветра") and different:find("холода"))
+print("Duplicate claims, source union, negation, time and distinct reasons OK")
+local refs={{label="A"},{label="B"},{label="C"},{label="D"}}
+local function cited(ids)
+    local answer=json.encode{claims={{kind="fact",text="Факт.",refs=ids}}}
+    return api.answer(json.encode{choices={{finish_reason="stop",message={content=answer}}}},refs)
+end
+assert(cited({1,2,3,4}):find("[1, 2, 3, 4]",1,true))
+assert(not cited({1,2,3,5}))

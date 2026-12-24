@@ -87,6 +87,7 @@ local function validStep(step,known,ids)
     for _,s in ipairs(step.story or {}) do
         if type(s)~="table" or not text(s.id) or ids[s.id]
             or not ({thread=true,motive=true,cause=true,resolve=true})[s.kind]
+            or (s.decision~=nil and (s.kind~="motive" or not text(s.decision)))
             or (s.actor~=nil and not active[s.actor])
             or (s.kind~="cause" and not s.actor)
             or (s.kind=="cause" and not text(s.effect))

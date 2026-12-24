@@ -1,6 +1,7 @@
 """Episode-scoped story facts. Keep source witnesses on Mac only."""
 from pathlib import Path
 import json
+import re
 import subprocess
 from luna import STR, array, obj
 from deepseek_flash import field
@@ -10,14 +11,26 @@ ITEM = obj(kind=dict(STR, enum=['motive', 'thread', 'cause', 'resolve']),
            actor=STR, text=STR, effect=STR, prior=STR,
            evidence=array(obj(block=STR, quote=STR)))
 
+# Keep each supporting quotation separate. Flatten only after editing so
+# reviewers can still see which decision the additional reasons belong to.
+REASON = obj(text=STR, evidence=ITEM['properties']['evidence'])
+MODEL_ITEM = obj(**ITEM['properties'], additional=dict(array(REASON), maxItems=2))
+
 def schema(base):
-    return obj(**base['properties'], story=dict(array(ITEM),maxItems=6))
+    return obj(**base['properties'], story=dict(array(MODEL_ITEM),maxItems=9))
 
 RULES = """
-Поле story заполняй только при finish=true. Допускается []. Выбери до 6 существенных
+Поле story заполняй только при finish=true. Допускается []. Выбери до 9 существенных
 фактов текущего эпизода для возвращения к чтению, без пересказа всей сцены.
 actor — одно точное написание имени действующего лица из этого эпизода.
 motive — явно выраженные желание, страх или цель героя и почему он действует.
+Для каждого важного решения проверь и соседние абзацы. Если в тексте есть
+несколько причин поступка, укажи первую в motive, ещё до двух в additional.
+В остальных случаях additional равен []. В каждой записи additional в text
+назови сам поступок и один мотив. Подкрепи этот мотив своей точной цитатой.
+Не подменяй разные причины одной общей и не добавляй вторую без подтверждения.
+Отличай слова героя от мнения рассказчика, разовый порыв от постоянной цели.
+В text и effect указывай, к какому моменту относится эмоция. Не додумывай, когда она прошла или как долго длилась.
 thread — уже начавшееся, но пока нерешённое дело, вопрос или обязательство.
 cause — в text причина, в effect подтверждённое следствие. Последовательность
 сама по себе не доказывает причинность. У прочих видов effect пуст.
@@ -31,6 +44,9 @@ DRAFT = RULES + 'Для новых записей prior пуст. Не испо�
 EDIT = RULES + """
 Независимо сверь draft.story с section и source. Выброси догадки и лишние
 детали, исправь ошибки и восполни пропуски. Проверь цитаты посимвольно.
+Перечитай объяснение после первого мотива. Сохрани дополнительные мотивы,
+если они подтверждены. Разные мотивы одного решения не заменяют друг друга.
+Не закрывай разные мотивы одним resolve. Проверяй каждую цитату в additional.
 active — прежние цели и открытые вопросы. Не повторяй их без изменений.
 Если прежняя цель или линия изменилась, укажи её id в prior, сохрани вид.
 Если она явно закрылась, используй resolve, в prior прежний id, в text исход.
@@ -63,14 +79,37 @@ def validate(row, source):
         if len(quote)<6 or quote not in source.get(ref['block'],''):
             raise ValueError('не найдена точная цитата')
 
+def split_motives(key, rows):
+    """Additional motives have their own evidence, lifetime and stable ID."""
+    for n,raw in enumerate(rows,1):
+        uid=f'{key}.{n}'
+        if not isinstance(raw,dict):
+            yield uid,raw
+            continue
+        row=dict(raw)
+        extra=row.pop('additional',[])
+        yield uid,row
+        if row.get('kind')=='motive' and isinstance(extra,list):
+            for i,reason in enumerate(extra[:2],1):
+                if not isinstance(reason,dict):
+                    yield f'{uid}.m{i}',None
+                    continue
+                yield f'{uid}.m{i}',dict(kind='motive',actor=row.get('actor'),
+                    text=reason.get('text'),evidence=reason.get('evidence'),prior='',effect='')
+
+
 def advance(active, key, rows, data, rejected):
     source={k:v for group in [*data['section'],data['source']] for k,v in group.items()}
     accepted=[]
     before=data.get('active',dict(active))
-    for n,row in enumerate(rows,1):
-        uid=f'{key}.{n}'
+    for uid,row in split_motives(key,rows):
         try:
             validate(row,source)
+            if row['kind']=='motive' and any(
+                    r['kind']=='motive' and norm(r['actor'])==norm(row['actor'])
+                    and norm(r['text'])==norm(row['text']) and r['prior']==row['prior']
+                    for r in accepted):
+                raise ValueError('повтор мотива')
             prior=row['prior']
             if prior and (prior not in before or prior not in active or
                           row['kind'] not in ('resolve',before[prior]['kind'])):
@@ -149,6 +188,8 @@ def publish(book,spec,steps,review):
             # A resolution is a dated event, never a new active thread.
             # Its verified outcome becomes readable only at this step.
             item=dict(id=uid,kind=kind,text=row['text'])
+            if kind=='motive':
+                item['decision']=re.sub(r'\.m[12]$', '', uid)
             if actor:item['actor']=actor
             if prior:item['prior']=prior
             if kind=='cause':item['effect']=row['effect']

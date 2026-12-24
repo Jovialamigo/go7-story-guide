@@ -63,7 +63,7 @@ for _,p in ipairs(providers.choices) do
         end
         assert(input.sources[1].text==sources[1].text and not input.model)
         assert((resume and not input.question) or (not resume and input.question==ctx.question))
-        local answer=resume and {short="Ищет письмо.",detail="",refs={1}} or {answer="Письмо.",refs={1}}
+        local answer=resume and {short="Ищет письмо.",detail="",refs={1}} or {claims={{kind="fact",text="Письмо.",refs={1}}}}
         local text=json.encode(answer)
         local count,status=0,200
         function http.request(req)
@@ -89,7 +89,7 @@ for _,p in ipairs(providers.choices) do
         assert(api.request("fixture","{}",sources,resume,p)=="invalid" and count==2)
         assert(not api.answer(response(p,text,true),sources,resume,p))
         assert(not api.answer(response(p,text.." extra"),sources,resume,p))
-        answer.refs={2}
+        if resume then answer.refs={2} else answer.claims[1].refs={2} end
         assert(not api.answer(response(p,json.encode(answer)),sources,resume,p))
         for _,raw in ipairs({"false","1","[]","bad","{}",'{"output":[1]}','{"choices":[1]}'}) do
             assert(not api.answer(raw,sources,resume,p))

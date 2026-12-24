@@ -9,6 +9,22 @@ function M.valid(idx,array)
         if type(x)~="string" or #x>4096 or not (i==#idx.points and x=="@end" or
             x:match("^/body/DocFragment%[%d+%]/body/[%w%[%]/%(%)%.:_%-]+$")) then return false end
     end
+    local function postings(list)
+        if not array(list) then return false end
+        local prev=0
+        for _,n in ipairs(list) do
+            if type(n)~="number" or n%1~=0 or n<=prev or n>=#idx.points then return false end
+            prev=n
+        end
+        return true
+    end
+    if idx.temporal~=nil and not postings(idx.temporal) then return false end
+    if idx.signals~=nil then
+        if type(idx.signals)~="table" then return false end
+        for kind,list in pairs(idx.signals) do
+            if (kind~="role" and kind~="reason") or not postings(list) then return false end
+        end
+    end
     for word,list in pairs(idx.terms) do
         if type(word)~="string" or #word>256 or not array(list) or #list%2~=0 then return false end
         local prev=0

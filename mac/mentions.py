@@ -5,6 +5,26 @@ _WORD = re.compile(r'[а-яёА-ЯЁa-zA-Z0-9]+')
 _IGNORED = re.compile('[\u00ad\u0301\u0308\u200b]')
 
 
+# Candidate paragraphs only. Do not copy text or infer a character's identity.
+_SIGNALS = {
+    'role': re.compile(r'\b(?:нас было|в состав|входили в|вошли в|состоял\w* из|'
+                       r'во главе|главн\w* назнач\w*|назнач\w* главн\w*|командир\w*|'
+                       r'руководи\w*|возглав\w*|предводител\w*|по профессии|'
+                       r'по специальности|по имени|меня зовут|мое имя)\b'),
+    'reason': re.compile(r'\b(?:потому что|оттого что|так как|поэтому|ради|'
+                         r'с тем чтобы|чтобы|ведь|пришлось|из страха|из-за|'
+                         r'по этой причине|кроме того|к тому же|вдобавок|'
+                         r'еще и потому|прежде всего|опасал\w*|боял\w*|хотел\w*)\b'),
+}
+
+
+# Separate postings keep ordinary cause searches and legacy readers unchanged.
+_TIME = re.compile(r'\b(?:в (?:тот|этот)(?: самый)? (?:миг|момент)|'
+                   r'на (?:миг|мгновение|секунду|минуту)|в ту (?:минуту|секунду)|'
+                   r'только тогда|впервые|ненадолго|на время|вскоре|тут же|'
+                   r'с тех пор|уже давно|всегда|годами|наконец)\b')
+
+
 def _tokens(text):
     # Same folds as go7story_names.key. Keep offsets in the original text.
     folded = text.replace('И\u0306', 'Й').replace('и\u0306', 'й')
@@ -38,8 +58,16 @@ def build(book, guide):
     # verifies the hint against live text, falling back to the paragraph.
     posts = {}
     points = []
+    temporal = []
+    signals = {k: [] for k in _SIGNALS}
     for block in book.blocks[at[first]:at[stop]]:
         points.append(block.xp)
+        key = ' '.join(block.raw.casefold().replace('ё','е').replace('\u00ad','').split())
+        if _TIME.search(key):
+            temporal.append(len(points))
+        for kind, pattern in _SIGNALS.items():
+            if pattern.search(key):
+                signals[kind].append(len(points))
         words = list(_tokens(block.raw))
         seen = set()
         for i, (word, start) in enumerate(words):
@@ -60,4 +88,4 @@ def build(book, guide):
                 node = node.get(words[j][0])
                 j += 1
     points.append(stop)
-    return dict(version=1, points=points, terms=posts)
+    return dict(version=1, points=points, terms=posts, signals=signals, temporal=temporal)

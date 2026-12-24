@@ -22,3 +22,16 @@ try:build(b,dict(g,sha256='other'))
 except ValueError:pass
 else:raise AssertionError('wrong edition')
 print('Mention postings: Unicode, exact tokens, deduplication, edition, sentinel and bounds OK')
+blocks=[Block(1,i,str(i),f'/body/DocFragment[1]/body/p[{i}]/text().0',s)
+        for i,s in enumerate(['Нас было пятеро.', 'Главной назначили Анну.', 'Кроме того, она боялась ветра.', 'Ради славы.'],1)]
+b.blocks=blocks
+g['stop']=blocks[-1].xp
+signals=build(b,g)['signals']
+assert signals=={'role':[1], 'reason':[2]},signals
+b.blocks=[Block(1,i,str(i),f'/body/DocFragment[1]/body/p[{i}]/text().0',s)
+        for i,s in enumerate(['На миг', 'В тот самый момент Вера рассердилась.',
+             'С тех пор она всегда помнила.', 'Вскоре радость прошла.'],1)]
+time_index=build(b,g)
+assert time_index['temporal']==[1,2]
+assert time_index['signals']=={'role':[], 'reason':[]}
+assert 'рассердилась' not in str(time_index)
