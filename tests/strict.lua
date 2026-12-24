@@ -34,12 +34,14 @@ for _,x in ipairs({"p2","p4","p5","p6","p3"})do
         assert(#core.lookup(view,"Мария")==0 and #core.lookup(view,"река")==0)
         assert(#view.world.links==0 and #view.world.byid.x.links==0)
         assert(not core.description(view.people[1]):find("Мария") and view.people[1].identity=="")
+        assert(core.intro(view.people[1])==known.role)
         assert(#view.people[1].links==0 and #view.story==0 and #view.relations==0)
         local result=safe.sources(view.blocked,{{id=1,label="А",text="Там Мария."},{id=2,label="Б",text="Открыто"}})
         assert(#result==1 and result[1].id==1 and result[1].text=="Открыто")
     else
         assert(#view.people==2 and #view.world.links==1 and #view.story==1 and #view.relations==1)
         assert(view.history[1].text==step.recap and view.people[1].identity==known.identity)
+        assert(core.intro(view.people[1])==known.identity)
     end
 end
 g.introductions.b=false

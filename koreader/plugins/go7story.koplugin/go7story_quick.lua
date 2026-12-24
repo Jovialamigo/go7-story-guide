@@ -1,5 +1,6 @@
 -- Compact, non-persistent preview anchored to the tapped word's screen box.
 local Panel=require("go7story_screen")
+local core=require("go7story_core")
 local UI=require("ui/uimanager")
 local BB=require("ffi/blitbuffer")
 local Quick=Panel:extend{covers_fullscreen=false}
@@ -18,9 +19,7 @@ function Quick:init()
     local room=math.max(above,self.height-below)-8
     self:text(p.name,x,6,w-38,40,25,true,nil,nil,true)
     local y=47
-    -- The person already passed the strict projection at the page start.
-    -- Legacy guides only have a role. Never fall back to recent events.
-    local who=p.identity and p.identity~="" and p.identity or p.role
+    local who=core.intro(p)
     if who~="" then
         y=y+self:paragraph(who,x,y,w-38,math.min(141,room-y-62),18)
     end

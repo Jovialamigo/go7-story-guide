@@ -91,12 +91,14 @@ local recap={owner=reader,doc=doc,page=42,xp="xp",sources={{label="Стр. 41",t
     resume={title="На чём я остановился?",valid=function() return true end},
     ctx={resume=true,first=41,last={section="Глава 2",text="Текст эпизода."}}}
 ask.preview(recap)
-assert(s.dialog.text=="Последний завершённый эпизод · Глава 2\n\nТекст эпизода.")
-s.dialog.buttons_table[1][2].callback()
-assert(s.dialog.text=="Стр. 41\nФакт")
+assert(s.dialog.text=="DeepSeek Flash · 1 платный запрос\n\nСтр. 41\nФакт")
+local stale=s.dialog.buttons_table[1][2]
 s.dialog.buttons_table[1][1].callback()
-assert(not s.loan and s.send==0 and s.dialog.buttons_table[1][3].text=="Напомнить")
-s.dialog.buttons_table[1][3].callback()
+stale.callback()
+assert(not s.loan and s.send==0 and s.dialog.closed)
+ask.preview(recap)
+assert(s.dialog.buttons_table[1][2].text=="Отправить")
+s.dialog.buttons_table[1][2].callback()
 local loading=s.shown
 assert(loading.title=="Готовлю пересказ…" and s.loan)
 s.network=true

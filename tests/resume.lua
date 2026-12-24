@@ -198,6 +198,37 @@ local id=R.identity("sha",xp(165),ctx,rows)
 assert(not R.cached(id))
 assert(R.store(id,encoded))
 assert(R.cached(id)==encoded)
+-- Exercise the second step of the menu without sending any requests.
+do
+    local shown
+    local widget={new=function(_,w)return w end}
+    for _,name in ipairs({"inputdialog","infomessage","textviewer"}) do
+        package.loaded["ui/widget/"..name]=widget
+    end
+    package.loaded["ui/uimanager"]={close=function(_,w)w.closed=true end,show=function(_,w)shown=w end}
+    package.loaded.go7story_wifi={start=function()error("unexpected network")end}
+    local ask=require("go7story_ask")
+    doc.file="book.epub"
+    function doc:getXPointer()return xp(165)end
+    function doc:getCurrentPage()return self.p end
+    local reader={ui={document=doc,rolling={current_page=16,getLastProgress=doc.getXPointer}},
+        cache={sha="sha"},read=function()return g end,track=function(_,w)shown=w end}
+    ask.resume(reader)
+    assert(shown.text=="Текст" and shown.buttons_table[1][1].text=="Подробнее")
+    shown.buttons_table[1][1].callback()
+    assert(shown.text:find("Детали"))
+    shown.buttons_table[1][2].callback()
+    assert(shown.title:find("Источники") and not shown.buttons_table[1][2])
+    shown.buttons_table[1][1].callback()
+    assert(shown.text:find("Детали"))
+    reader.cache.sha="other"
+    ask.resume(reader)
+    assert(shown.title:find("Источники") and shown.text:find("1 платный запрос"))
+    assert(shown.text:find("Стр. 15") and not shown.text:find("ТЕКУЩАЯ"))
+    assert(shown.buttons_table[1][2].text=="Отправить")
+    shown.buttons_table[1][1].callback()
+    assert(shown.closed and not reader.askjob)
+end
 local idsByModel={}
 for _,model in ipairs(require("go7story_providers").choices) do
     local mid=R.identity("sha",xp(165),ctx,rows,model)

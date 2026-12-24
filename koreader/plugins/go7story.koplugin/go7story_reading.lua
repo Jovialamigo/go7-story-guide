@@ -113,16 +113,32 @@ local function quick(owner,hit,box)
     local guide=owner:read()
     if guide~=hit.guide then return false end
     local view=core.visible(guide,doc,hit.start)
-    local people=view and core.find(view,hit.word)
-    if not people or #people==0 then return false end
-    if #people>1 then owner:open(hit.word);return true end
+    if not view or (view.blocked and view.blocked(hit.word)) then return false end
+    local people=core.find(view,hit.word)
+    if #people==0 then return false end
+    -- A tap on an underlined name targets people only. Keep the exact card
+    -- and its page-start snapshot instead of searching every entity again.
+    local function full()
+        if owner.ui.document~=doc or not owner.ui.rolling then return end
+        local now,n=core.position(doc,owner.ui.rolling)
+        if now~=xp or n~=page or core.pageStart(doc,now,n)~=hit.start
+            or owner:read()~=guide or (view.strict or false)~=require("go7story_spoilers").enabled() then return end
+        local person=#people==1 and people[1] or nil
+        local panel=require("go7story_screen"):new{
+            owner=owner,view=view,guide=guide,doc=doc,xp=xp,page=page,total=doc:getPageCount(),
+            book=owner.ui.doc_props and owner.ui.doc_props.title or doc.file:match("([^/]+)$"),
+            person=person,direct=person~=nil,
+        }
+        owner:track(panel)
+        if not person then require("go7story_lookup").choose(panel,core.personRows(people)) end
+    end
+    if #people>1 then full();return true end
     owner:track(require("go7story_quick"):new{
         person=people[1],anchor=box,
         expand=function(dialog)
-            if not owner.dialogs[dialog] then return end
+            if dialog.closed or not owner.dialogs[dialog] then return end
             dialog:onBack()
-            if owner.ui.document==doc and core.position(doc,owner.ui.rolling)==xp
-                and owner:read()==guide then owner:open(hit.word) end
+            pcall(full)
         end,
     })
     return true

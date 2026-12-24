@@ -266,7 +266,7 @@ local function resumeDialog(t,title,text,buttons)
     for i,b in ipairs(buttons) do
         local action=b[2]
         actions[i]={text=b[1],callback=function()
-            if t.preview~=dialog then return end
+            if t.preview~=dialog or (t.owner.dialogs and not t.owner.dialogs[dialog]) then return end
             t.preview=nil
             UI:close(dialog)
             if action and current(t) and not t.owner.askjob then action() end
@@ -276,10 +276,13 @@ local function resumeDialog(t,title,text,buttons)
     t.preview=dialog
     t.owner:track(dialog)
 end
-local function review(t,back)
+local function sourceText(t)
     local lines={}
     for _,r in ipairs(t.sources) do lines[#lines+1]=r.label.."\n"..r.text end
-    resumeDialog(t,"Источники · до стр. "..t.page,table.concat(lines,"\n\n"),{{"Назад",back}})
+    return table.concat(lines,"\n\n")
+end
+local function review(t,back)
+    resumeDialog(t,"Источники · до стр. "..t.page,sourceText(t),{{"Назад",back}})
 end
 local function decode(t,answer)
     if type(answer)~="string" or #answer>3800 then return end
@@ -315,16 +318,10 @@ function M.showResume(t,answer,fresh,expanded)
     resumeDialog(t,t.resume.title.." · стр. "..t.page,table.concat(lines,"\n\n"),buttons)
 end
 function M.resumePreview(t)
-    local last=t.ctx.last
-    local body="Последний завершённый эпизод · "..last.section.."\n\n"..last.text
-    local buttons={{"Закрыть"}}
-    if t.ctx.first then
-        buttons[2]={"Источники",function() review(t,function() M.preview(t) end) end}
-        buttons[3]={"Напомнить",function()
-            submit(t)
-        end}
-    end
-    resumeDialog(t,t.resume.title..(t.ctx.first and " · "..t.profile.label or ""),body,buttons)
+    if not t.ctx.first then return note("Пока нет прочитанных отрывков для уточнения.") end
+    resumeDialog(t,"Источники · до стр. "..t.page,
+        t.profile.label.." · 1 платный запрос\n\n"..sourceText(t),
+        {{"Назад"},{"Отправить",function() submit(t) end}})
 end
 function M.resume(owner)
     if owner.askjob then return end

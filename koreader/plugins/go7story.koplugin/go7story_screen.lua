@@ -415,18 +415,25 @@ function Panel:card()
     end
     self:text(p.name,22,69,w-44,51,33,true,nil,nil,true)
     local y=122
-    if p.role~="" then y=y+self:paragraph(p.role,22,y,w-44,70,18) end
+    local who=core.intro(p)
+    local events=p.current~="" and p.current~=who
+    local linkSpace=#links>0 and 104 or 0
+    if who~="" then
+        -- Leave room for aliases, recent events and one link on short screens.
+        local reserve=14+(#p.aliases>0 and 33 or 0)+(events and 120 or 0)+linkSpace
+        y=y+self:paragraph(who,22,y,w-44,min(141,bottom-y-reserve),18)
+    end
     if #p.aliases>0 then
         self:text("Другие имена · "..table.concat(p.aliases,", "),22,y+6,w-44,27,16,false,nil,BB.COLOR_GRAY_3)
         y=y+33
     end
     y=y+14
     self:hit(0,61,w,y-61,history)
-    if p.current~="" then
+    if events then
         self:line(y)
         self:text("Последние события",22,y+12,w-235,32,19,true)
         self:text(self.view.sections[p.id],w-201,y+12,179,32,16,false,"right")
-        local limit=min(166,bottom-y-75-(#links>0 and 104 or 0))
+        local limit=min(166,bottom-y-75-linkSpace)
         local used=self:paragraph(p.current,22,y+51,w-44,limit,19)
         self:hit(0,y,w,used+70,history)
         y=y+used+70

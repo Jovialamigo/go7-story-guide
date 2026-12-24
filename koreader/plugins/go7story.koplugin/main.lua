@@ -3,6 +3,7 @@ local UI=require("ui/uimanager")
 local Dispatcher=require("dispatcher")
 local Storage=require("datastorage")
 local Info=require("ui/widget/infomessage")
+local Viewer=require("ui/widget/textviewer")
 local ScreenGuide=require("go7story_screen")
 local lfs=require("libs/libkoreader-lfs")
 local core=require("go7story_core")
@@ -26,7 +27,7 @@ end
 function Guide:onDispatcherRegisterActions()
     Dispatcher:registerAction("go7story_open",{category="none",event="Go7Story",title=title,reader=true,rolling=true})
     Dispatcher:registerAction("go7story_resume",{category="none",event="Go7StoryResume",title=resumeTitle,reader=true,rolling=true})
-    Dispatcher:registerAction("go7story_recap",{category="none",event="Go7Recap",title="Что произошло в книге",reader=true,rolling=true})
+    Dispatcher:registerAction("go7story_recap",{category="none",event="Go7Recap",title="История событий",reader=true,rolling=true})
     Dispatcher:registerAction("go7story_ask",{category="none",event="Go7StoryAsk",title="Задать вопрос ИИ о книге",reader=true,rolling=true})
 end
 function Guide:init()
@@ -58,12 +59,41 @@ function Guide:onGo7Story() self:open(); return true end
 function Guide:onGo7Recap() self:open(nil,false,true); return true end
 
 function Guide:onGo7StoryResume()
-    if not self.askjob and not pcall(Ask.resume,self) then
-        self.underlines=nil
-    Ask.cancel(self)
-        info("Не удалось проверить границы прочитанного текста.")
-    end
+    if not self.askjob then self:open(nil,false,"resume") end
     return true
+end
+
+-- Keep the offline episode underneath the optional AI preview and answer.
+-- No model, source extraction or network is needed for either gesture.
+function Guide:resumeMenu(view,page)
+    local last=view.history[#view.history]
+    if not last then return info("Пока нет завершённых эпизодов.") end
+    local dialog
+    local function active()
+        return self.dialogs and self.dialogs[dialog] and not self.askjob
+    end
+    local function remind()
+        if not active() then return end
+        if not pcall(Ask.resume,self) then
+            Ask.cancel(self)
+            info("Не удалось проверить границы прочитанного текста.")
+        end
+    end
+    local function history()
+        if not active() then return end
+        UI:close(dialog)
+        -- When opened from Events, return to that same page of the list.
+        for w in pairs(self.dialogs) do if w.tab=="events" then return end end
+        self:onGo7Recap()
+    end
+    dialog=Viewer:new{title=resumeTitle.." · стр. "..page,show_menu=false,
+        text="Последний эпизод · "..last.section.."\n\n"..last.text,
+        buttons_table={
+            {{text="Напомнить точнее с ИИ",callback=remind}},
+            {{text="Все события",callback=history},
+             {text="К чтению",callback=function() if active() then self:dismiss() end end}},
+        }}
+    self:track(dialog)
 end
 function Guide:onGo7StoryAsk()
     self:open(nil,false,false,true)
@@ -142,8 +172,14 @@ function Guide:display(query,done,recap,ask)
     if not g then return info(messages[err] or messages.format) end
     local xp,page=core.position(doc,self.ui.rolling)
     if not xp then return info(messages.position) end
-    local view,why=core.visible(g,doc,xp,done)
+    local limit=xp
+    if recap then
+        limit=core.pageStart(doc,xp,page)
+        if not limit then return info(messages.position) end
+    end
+    local view,why=core.visible(g,doc,limit,done)
     if not view then return info(messages[why]) end
+    if recap=="resume" then return self:resumeMenu(view,page) end
     if ask then return self:ask() end
     local finish=not done and g.steps[#g.steps].xp=="@end" and page==doc:getPageCount()
     if #view.people==0 and #view.history==0 and not finish then
@@ -159,7 +195,6 @@ function Guide:display(query,done,recap,ask)
     }
     self:track(screen)
     if matches then require("go7story_lookup").choose(screen,matches) end
-    if recap and #view.history>0 then screen:episode(#view.history,true) end
 end
 function Guide:open(...)
     if not pcall(self.display,self,...) then info(messages.format) end

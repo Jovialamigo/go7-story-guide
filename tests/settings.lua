@@ -232,8 +232,8 @@ reader:dismiss()
 local t=pending()
 t.resume={title="Напомнить",valid=function() return true end}
 t.ctx.first,t.ctx.last=1,{section="Глава",text="Факт"}
-ask.preview(t);press("Напомнить");press("Отмена")
-assert(top().title:find("Напомнить · DeepSeek Flash") and #active==1 and not reader.askjob)
+ask.preview(t);press("Отправить");press("Отмена")
+assert(top().title:find("Источники") and top().text:find("DeepSeek Flash") and #active==1 and not reader.askjob)
 reader:dismiss()
 local f=assert(io.open(temp,"wb"));f:write("bad");f:close()
 assert(key.status()=="invalid" and not key.get())

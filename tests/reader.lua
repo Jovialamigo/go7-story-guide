@@ -21,6 +21,7 @@ function doc:compareXPointers(a,b)
 end
 function doc:getNormalizedXPointer(xp) if pos[xp] then return xp end end
 function doc:getXPointer() return self.at end
+function doc:getPageXPointer() return self.start or self.at end
 function doc:getCurrentPage() return self.page end
 function doc:getPageCount() return 100 end
 function doc:getPageFromXPointer(xp) return self.page end
@@ -114,6 +115,39 @@ story:addToMainMenu(menu)
 assert(actions.go7story_open.reader and actions.go7story_open.rolling and actions.go7story_recap and actions.go7story_ask.reader and menu.go7story)
 doc.at=g.steps[#g.steps].xp
 if doc.at=="@end" then doc.at=p end
+assert(actions.go7story_recap.title=="История событий" and actions.go7story_recap.event=="Go7Recap")
+assert(actions.go7story_resume.title=="На чём я остановился?")
+local ask=require("go7story_ask")
+local actual,prepared=ask.resume,0
+ask.resume=function() prepared=prepared+1 end
+doc.start="start"
+story:onGo7StoryResume()
+assert(shown.text:find("нет завершённых эпизодов") and prepared==0)
+ui:close(shown)
+doc.start=nil
+menu.go7story_resume.callback()
+local hub=shown
+assert(hub.text:find("Последний эпизод",1,true) and prepared==0)
+assert(hub.buttons_table[1][1].text=="Напомнить точнее с ИИ")
+hub.buttons_table[1][1].callback()
+assert(prepared==1 and stack[hub])
+hub.buttons_table[2][1].callback()
+local events=shown
+assert(events.tab=="events" and stack[events] and not stack[hub])
+hub.buttons_table[1][1].callback()
+assert(prepared==1)
+story:onGo7StoryResume()
+shown.buttons_table[2][1].callback()
+assert(next(stack)==events and not next(stack,events))
+story:onGo7StoryResume()
+shown.buttons_table[2][2].callback()
+assert(not next(stack))
+story:onGo7Recap()
+assert(shown.tab=="events" and not shown.buttons_table)
+story:onPageUpdate()
+assert(not next(stack))
+ask.resume=actual
+print("Resume menu, gesture compatibility, page boundary, history, back and stale taps OK")
 menu.go7story.callback()
 local panel=shown
 local function tap(x,y)

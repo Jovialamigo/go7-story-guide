@@ -60,9 +60,9 @@ print("1.5: possessive fallback, namesakes, current page, private highlights, re
 
 -- Exercise KOReader registration, an outside tap, the short card, a stale
 -- hit and the full-card action without any real device or network.
-local layer,zone,dialog,opened
-local enabled=false
-G_reader_settings={readSetting=function(_,k)if k=="go7story_strict_spoilers" then return false end;assert(k=="go7story_underline");return enabled end}
+local layer,zone,dialog
+local enabled,strict=false,false
+G_reader_settings={readSetting=function(_,k)if k=="go7story_strict_spoilers" then return strict end;assert(k=="go7story_underline");return enabled end}
 package.loaded["ui/uimanager"]={close=function(_,w)w.closed=true end}
 -- Run the real quick card with the KOReader widget stubs.
 local class={}
@@ -97,12 +97,16 @@ function ui:registerTouchZones(zones)zone=zones[1]end
 function doc:getXPointer()return "p1" end
 function doc:getPageXPointer()return "p1" end
 function doc:getCurrentPage()return 1 end
+function doc:getPageCount()return 40 end
 ui.rolling={current_page=1,getLastProgress=doc.getXPointer}
 local owner={ui=ui,dialogs={}}
-local initial={steps={{xp="p1",changes={a,b},order={"a","b"}}}}
+local initial={steps={{xp="p1",changes={a,b},order={"a","b"},section="I",recap="Встреча",
+    world={{id="w",kind="plot",name="Rae и письмо",text="Письмо.",terms={"rae и письмо"}}}}}}
+local projected=assert(core.visible(initial,doc,"p1"))
+assert(#core.find(projected,"Rae")==1 and #core.lookup(projected,"Rae")==2)
 function owner:read()return initial end
 function owner:track(w) self.dialogs[w]=true;dialog=w end
-function owner:open(q)opened=q end
+function owner:open()error("underlined names must not restart general search")end
 local draws=0
 local bb={paintRect=function()draws=draws+1 end}
 reading.install(owner)
@@ -115,14 +119,59 @@ assert(zone.handler({pos={x=1,y=5}}))
 assert(dialog.person.name=="Rae" and dialog.box.y>0)
 assert(dialog.ops[2].widget.text==a.role and not dialog.ops[3].widget)
 local expand=dialog.zones[1]
+local quick=dialog
 dialog:onTap(nil,{pos={x=(expand.x+10)*dialog.unit,y=(expand.y+10)*dialog.unit}})
-assert(opened=="Rae" and dialog.closed)
+assert(quick.closed and dialog~=quick and dialog.direct and dialog.person==a and dialog.guide==initial)
+assert(#dialog.stack==0 and dialog.view.people[1]==quick.person)
+dialog:onBack()
+assert(dialog.closed)
+local function hitName()
+    assert(zone.handler({pos={x=1,y=5}}))
+    return dialog
+end
+quick=hitName()
+strict=true
+quick.expand(quick)
+assert(dialog==quick and quick.closed)
+strict=false
+quick=hitName()
+local previous=doc.getPageXPointer
+function doc:getPageXPointer()return "p2" end
+quick.expand(quick)
+assert(dialog==quick and quick.closed)
+doc.getPageXPointer=previous
+quick=hitName()
+local saved=initial
+initial={steps=saved.steps}
+quick.expand(quick)
+assert(dialog==quick and quick.closed)
+initial=saved
+-- An ambiguous underline offers just the two people, once.
+c.aliases,c.current,c.links={},"",{}
+initial.steps[1].changes={a,b,c}
+initial.steps[1].order={"a","b","c"}
+local choices=hitName()
+assert(#choices.buttons==3 and choices.buttons[2][1].text:find(c.name,1,true))
+local parent
+for w in pairs(owner.dialogs) do if not w.closed and w.view then parent=w end end
+choices.buttons[2][1].callback()
+assert(choices.closed and parent.direct and parent.person==c)
 owner.underlines=nil
 assert(not zone.handler({pos={x=1,y=5}}))
-print("1.5: opt-in underlines, tap, compact and full card, stale hits OK")
+print("Underlines, direct character despite matching plot, namesakes, stale cards and hits OK")
 
 local Quick=require("go7story_quick")
 local Panel=require("go7story_screen")
+local function cardText(panel)
+    local labels={}
+    for _,op in ipairs(panel.ops) do
+        if op.widget and op.widget.text then
+            labels[#labels+1]=op.widget.text
+            if op.widget.height then assert(op.widget.height>0) end
+        end
+    end
+    return table.concat(labels,"\n")
+end
 for _,dims in ipairs({{1264,1680},{1680,1264},{600,800},{800,600}}) do
     width,height=unpack(dims)
     for _,y in ipairs({0,height/2-26,height-52}) do
@@ -137,6 +186,9 @@ for _,dims in ipairs({{1264,1680},{1680,1264},{600,800},{800,600}}) do
         for i=1,16 do p.links[i]="Друг — Person "..i end
         local panel=Panel:new{page=1,total=10,view={people={p},history={},sections={a="I"},world={list={}}},guide={mentions={}},book="Test"}
         panel:openPerson(p)
+        local text=cardText(panel)
+        assert(text:find(p.name.."\n"..p.identity.."\nДругие имена · А\nПоследние события\nI\n"..p.current,1,true))
+        assert(not text:find(p.role,1,true))
         assert(panel.count>1)
         local nextPage
         for _,z in ipairs(panel.zones) do
@@ -152,6 +204,12 @@ for _,dims in ipairs({{1264,1680},{1680,1264},{600,800},{800,600}}) do
             if z.y==panel.height-56 then total=total+z.w end
         end
         assert(math.abs(total-panel.width)<.001)
+        p.identity=nil
+        panel:refresh()
+        assert(cardText(panel):find(p.name.."\n"..p.role.."\nДругие имена",1,true))
+        p.identity=p.current
+        panel:refresh()
+        assert(not cardText(panel):find("Последние события",1,true))
     end
 end
 print("Quick card placement, outside tap, role wrapping, relationship paging and action widths OK")

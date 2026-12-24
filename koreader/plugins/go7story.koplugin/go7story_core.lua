@@ -265,18 +265,22 @@ function M.find(view,query)
     return results
 end
 
+function M.personRows(people)
+    local results={}
+    for _,card in ipairs(people) do
+        local hint=#people>1 and card.role~="" and card.role or "Персонаж"
+        results[#results+1]={person=card,label=card.name.." · "..hint}
+    end
+    return results
+end
+
 -- Search only visible names and world entries. A literal passage in a
 -- completed recap is a fallback when a selection names no entity.
 function M.lookup(view,query)
     if view.blocked and view.blocked(query) then return {} end
     local key=names.key(query)
-    local results={}
-    if key=="" then return results end
-    local people=M.find(view,query)
-    for _,card in ipairs(people) do
-        local hint=#people>1 and card.role~="" and card.role or "Персонаж"
-        results[#results+1]={person=card,label=card.name.." · "..hint}
-    end
+    if key=="" then return {} end
+    local results=M.personRows(M.find(view,query))
     for _,item in ipairs(world.search(view.world,"all",query)) do
         for term in pairs(item.terms) do
             if (" "..term.." "):find(" "..key.." ",1,true) then
@@ -347,6 +351,13 @@ function M.connections(view,c)
         rows[#rows+1]={label=label,kind=kind or "",target=target}
     end
     return rows
+end
+
+-- Both cards receive the same spoiler-filtered snapshot. Older guides
+-- may only have a role. Never substitute recent events for an introduction.
+function M.intro(c)
+    if c.identity and c.identity~="" then return c.identity end
+    return c.role or ""
 end
 
 function M.description(c)
