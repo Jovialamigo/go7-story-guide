@@ -44,9 +44,7 @@ function M.remove(owner,done,p)
     owner:track(confirm)
 end
 
--- Used from settings, the question draft and both source previews.
--- Return to the caller without submitting anything or borrowing Wi-Fi.
-function M.editKey(owner,back,p,from_settings)
+function M.editKey(owner,back,p)
     p=p or providers.selected()
     if not p then back();return note("Выберите модель в настройках Story Guide.") end
     local state=key.status(p.id)
@@ -65,16 +63,11 @@ function M.editKey(owner,back,p,from_settings)
         finish()
         note("Ключ "..p.name.." сохранён.")
     end
-    local buttons={{text="Отмена",id="close",callback=finish}}
-    if state~="missing" and not from_settings then
-        buttons[#buttons+1]={text="Удалить…",callback=function() M.remove(owner,finish,p) end}
-    end
-    buttons[#buttons+1]={text="Сохранить",callback=save}
     dialog=Input:new{
         title=(state=="missing" and "Ключ API " or "Новый ключ API ")..p.name,
         text_type="password",input="",input_hint="Вставьте ключ API",
         description="Ключ хранится в закрытой папке приложения. Другие плагины KOReader могут его прочитать.",
-        buttons={buttons},
+        buttons={{{text="Отмена",id="close",callback=finish},{text="Сохранить",callback=save}}},
     }
     owner:track(dialog)
     dialog:onShowKeyboard()

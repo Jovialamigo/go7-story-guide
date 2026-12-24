@@ -132,8 +132,10 @@ local function submit(t)
     if not current(t) or t.owner.askjob then return note("Позиция изменилась. Откройте запрос заново.") end
     local token=key.get(t.profile.id)
     if not token then
-        if t.preview then UI:close(t.preview);t.preview=nil end
-        return settings.editKey(t.owner,function() M.preview(t) end,t.profile)
+        -- The recap closes its preview before dispatch. Keep sources available
+        -- in both flows and leave all credential management in Settings.
+        if t.resume then M.preview(t) end
+        return note("Проверьте ключ "..t.profile.name.." в разделе «Настройки → Story Guide → Ключ API».")
     end
     local body=api.payload(t.ctx,t.sources,t.profile)
     if #body>30000 then return note("Слишком много текста для запроса.") end
@@ -249,11 +251,6 @@ function M.open(owner,person,draft)
         description="Сначала покажу факты и отрывки до текущей страницы. Без подтверждения ничего не отправляется.",
         buttons={{
             {text="Отмена",callback=function() UI:close(dialog) end},
-            {text="Ключ API",callback=function()
-                local q=dialog:getInputText()
-                UI:close(dialog)
-                settings.editKey(owner,function() M.open(owner,person,q) end)
-            end},
             {text="Далее",is_enter_default=true,callback=prepare},
         }}}
     owner:track(dialog)

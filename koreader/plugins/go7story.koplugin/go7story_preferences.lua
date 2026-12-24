@@ -182,7 +182,7 @@ function Preferences:keyPage()
     end
     local function refresh() self:refresh() end
     action(missing and "Добавить ключ" or "Заменить ключ",function()
-        settings.editKey(self.owner,refresh,p,true)
+        settings.editKey(self.owner,refresh,p)
     end)
     if not missing then
         action("Удалить ключ…",function() settings.remove(self.owner,refresh,p) end)
