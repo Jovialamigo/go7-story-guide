@@ -36,6 +36,9 @@ def write(path,raw):
         finally:
             Path(f.name).unlink(missing_ok=True)
 
+def episode_steps(doc):
+    return [s for s in doc['steps'] if not s.get('encounter')]
+
 def protect(old,new,source=False):
     if source:
         if old.get('world') and not new.get('world'):
@@ -75,7 +78,7 @@ def preflight(book,groups,work,target,sample=False,world=False):
         old=json.loads(path.read_bytes())
         if not world and (old.get('world') or any(t.get('world') for t in old.get('steps',[]))):
             raise ValueError('В результате уже есть мир книги. Включи --world или выбери другие папки.')
-        prev=old['guide']['spots'] if 'guide' in old else [s['xp'] for s in old['steps']]
+        prev=old['guide']['spots'] if 'guide' in old else [s['xp'] for s in episode_steps(old)]
         if (not set(prev)<=planned or (old.get('start') and old['start']!=book.story_start)
                 or ('guide' in old and old.get('edits') and old['edits']!=getattr(book,'edits_data',None))):
             raise ValueError('Есть разметка с другими границами или правками. Выбери отдельные --output и --work.')

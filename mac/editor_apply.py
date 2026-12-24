@@ -510,6 +510,8 @@ def apply_edits(book,groups,ends,answers,edits,proofs,risks,output):
     introductions.people(book,spec,groups,edits,audit)
     import identities
     identities.collect(book,spec,groups,edits,audit)
+    import encounters
+    encounters.collect(spec,groups,edits,audit)
     relations.collect(book,spec,audit)
     reference_evidence(spec,groups,answers,edits,audit,book)
     write(output/'audit.json',audit)

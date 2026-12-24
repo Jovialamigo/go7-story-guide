@@ -10,11 +10,11 @@ import edition,safe_output
 def main():
     os.umask(0o077)
     p=argparse.ArgumentParser(description='Справочник для KOReader из EPUB')
-    p.add_argument('action',choices=['plan','build','export','compare','enrich','index'])
+    p.add_argument('action',choices=['plan','build','export','compare','enrich','index','metadata'])
     p.add_argument('epub',type=Path)
     p.add_argument('--output',type=Path,help='папка результата, по умолчанию output рядом с EPUB')
     p.add_argument('--work',type=Path,default=Path.home()/'Library'/'Caches'/'GO7StoryGuide')
-    p.add_argument('--guide',type=Path,help='guide.json для export или .go7.json для index')
+    p.add_argument('--guide',type=Path,help='guide.json для export или .go7.json для index и metadata')
     p.add_argument('--world',action='store_true',help='Добавить мир книги и сюжетные линии при сборке')
     p.add_argument('--world-file',type=Path,help='Разметка мира для локального экспорта без модели')
     p.add_argument('--model',help='terra, sol, luna или flash (платный API DeepSeek)',default=os.getenv('GO7_MODEL','gpt-6-luna'))
@@ -61,10 +61,10 @@ def main():
     output=a.output or a.epub.parent/'output'
     if os.getenv('GO7_GUI')=='1' and os.getenv('GO7_SHA') and os.environ['GO7_SHA']!=b.id:
         raise ValueError('EPUB изменился, выбери его снова.')
-    if a.action=='index':
-        if not a.guide or a.edits:p.error('Для index нужен готовый --guide без дополнительных правок')
+    if a.action in ('index','metadata'):
+        if not a.guide or a.edits:p.error('Нужен готовый --guide без дополнительных правок')
         from sidecar import reindex
-        return reindex(b,a.guide,output,a.introductions,a.identities)
+        return reindex(b,a.guide,output,a.introductions,a.identities,metadata_only=a.action=='metadata')
     if a.action!='plan' and not shutil.which('luajit'):p.error('Установите LuaJIT командой brew install luajit')
     if a.edits:
         a.edits_data=edition.read_edits(b,a.edits)
@@ -114,7 +114,7 @@ def main():
                         old=json.loads(path.read_bytes())
                         if old.get('world') or any(t.get('world') for t in old.get('steps',[])):
                             p.error('Мир книги уже сохранён. Выбери новые папки --work и --output.')
-                        if 'guide' in old or [t['xp'] for t in old['steps']]!=spec['guide']['spots']:
+                        if 'guide' in old or [t['xp'] for t in safe_output.episode_steps(old)]!=spec['guide']['spots']:
                             p.error('У результата другие границы. Выбери отдельную папку --output.')
                 from codex_client import Client
                 world.generate(b,spec,Client(work,a))

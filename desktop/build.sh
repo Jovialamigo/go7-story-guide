@@ -18,8 +18,8 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIconFile</key><string>StoryGuide.icns</string>
 <key>CFBundleName</key><string>Story Guide</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>11</string>
-<key>CFBundleShortVersionString</key><string>1.5.1</string>
+<key>CFBundleVersion</key><string>12</string>
+<key>CFBundleShortVersionString</key><string>1.6.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

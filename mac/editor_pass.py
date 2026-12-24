@@ -1,6 +1,6 @@
 """Audit cached compact answers against the exact EPUB prefix. No reference guide input."""
 import argparse
-import introductions,identities
+import introductions,identities,encounters
 import contextlib
 import io
 import os
@@ -12,7 +12,8 @@ from story_compact import _compile, pack
 from luna import obj, STR, array
 
 INT={'type':'integer'}
-PERSON=obj(index=INT,introduction=STR,identity=STR,identity_quote=STR,decision={'type':'string','enum':['keep','reference','uncertain']},
+MOMENT=obj(block=STR,quote=STR,kind={'type':'string','enum':['identity','event']},text=STR)
+PERSON=obj(index=INT,moments=array(MOMENT),introduction=STR,identity=STR,identity_quote=STR,decision={'type':'string','enum':['keep','reference','uncertain']},
            name=STR,same_as=STR,surface=STR,block=STR,role=STR,profile=STR,
            evidence=array(STR),issue=STR)
 EDGE=obj(a=INT,b=INT,type={'type':'string','enum':list(TYPES)+['end_friend_of','end_partner_of']},
@@ -62,7 +63,7 @@ block именно о связи, anchor_a и anchor_b — номера ближ
 (до 70 слов, 2–4 предложения). blocks — номера опорных абзацев из каждой
 части, обязательно из source. Если finish=false, recap пуст и blocks=[].
 В issues — только конкретные ошибки исходных связей или пересказа, кратко.
-Только JSON по схеме."""+"\n"+introductions.PROMPT+"\n"+identities.PROMPT
+Только JSON по схеме."""+"\n"+introductions.PROMPT+"\n"+identities.PROMPT+"\n"+encounters.PROMPT
 
 def inputs(groups,ends,answers):
     previous={}

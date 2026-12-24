@@ -95,6 +95,41 @@ fm:addToMainMenu(items)
 local menu=assert(items.go7story_settings)
 assert(menu.sorting_hint=="setting" and not items.go7story and not items.go7story_resume)
 local open=menu.callback
+-- Only explicit library access schedules a scan. Closing cancels stale work.
+do
+    package.loaded.datastorage.getDataDir=function()return arg[1]end
+    local fs=package.loaded["libs/libkoreader-lfs"]
+    local queue,names,hits={},{".hidden.go7.json","invalid.json"},0
+    fs.attributes=function()return "file" end
+    fs.dir=function()
+        local i=0
+        return function()i=i+1;return names[i]end
+    end
+    function ui:scheduleIn(_,fn)queue[#queue+1]=fn end
+    local function run()while #queue>0 do table.remove(queue,1)() end end
+    package.loaded.go7story_core.inspect=function(path)
+        hits=hits+1
+        return {priority=5,status="Актуален",version="1.6.0",detail="Подробности",sha=path}
+    end
+    open();assert(#queue==0)
+    press("Справочники");assert(has("Справочников пока нет"))
+    top():onBack()
+    for i=1,18 do names[#names+1]=string.format("Книга %02d.go7.json",i) end
+    press("Справочники");top():onBack();run();assert(hits==0)
+    press("Справочники");press("close");run();assert(hits==0)
+    open();press("Справочники");run()
+    assert(hits==18 and has("Актуален") and has("v1.6.0"))
+    press("Книга 01")
+    assert(top().text=="Подробности" and top().title=="Книга 01")
+    ui:close(top())
+    top():onSwipe(nil,{direction="west"})
+    assert(top().scanState.page==2 and not has("Книга 01"))
+    top():onSwipe(nil,{direction="east"})
+    assert(has("Книга 01"))
+    top():onBack();press("close")
+    ui.scheduleIn,fs.dir,fs.attributes,package.loaded.go7story_core.inspect=nil,nil,nil,nil
+    package.loaded.datastorage.getDataDir=nil
+end
 -- No shared-folder fallback when the native private directory is unavailable.
 key.directory=function()return nil end
 open()

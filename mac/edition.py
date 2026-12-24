@@ -87,14 +87,20 @@ def read_edits(book,path):
 def validate(book,data):
     if not isinstance(data,dict) or data.get('sha256')!=book.id:
         raise ValueError('Файл правок относится к другому EPUB')
-    if set(data)-{'sha256','start','end','roles','cuts','merges','checkpoints','recaps','anchors'}:
+    if set(data)-{'sha256','start','end','roles','cuts','merges','checkpoints','recaps','anchors','moments'}:
         raise ValueError('Неизвестный параметр в файле правок')
     for key in ('start','end'):
         if key in data and type(data[key]) is not int:raise ValueError('Проверь диапазон в файле правок')
     if 'roles' in data and type(data['roles']) is not bool:raise ValueError('roles должен быть true или false')
-    for key in ('cuts','merges','checkpoints','anchors'):
+    for key in ('cuts','merges','checkpoints','anchors','moments'):
         if key in data and not isinstance(data[key],list):raise ValueError('Ожидался список '+key)
     if not isinstance(data.get('recaps',{}),dict):raise ValueError('Проверь правки пересказов')
+    for row in data.get('moments',[]):
+        if (not isinstance(row,dict) or row.get('kind') not in ('identity','event')
+                or not all(isinstance(row.get(k),str) and row[k].strip()
+                           for k in ('id','name','block','text'))
+                or row['block'] not in book.index):
+            raise ValueError('Проверьте карточку, абзац и текст в moments')
     for rule in data.get('merges',[]):
         if not all(isinstance(rule.get(k),str) and rule[k].strip() for k in
                    ('keep','other','witness','at','keep_name','other_name')):

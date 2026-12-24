@@ -3,6 +3,7 @@ import unittest
 from check_mac import MacTests,pack
 from world import generate,scenes
 from copy import deepcopy
+from safe_output import episode_steps
 
 class WorldTests(unittest.TestCase):
     def setUp(self):
@@ -30,14 +31,14 @@ class WorldTests(unittest.TestCase):
         a['entries'][0]['introduction']=''
         b['entries'][0]['introduction']=b['entries'][0]['proof']['quote']
         package=pack(self.book,self.spec)
-        name=package['steps'][0]['world'][0]['id']
+        name=episode_steps(package)[0]['world'][0]['id']
         pos=self.book.index[b['entries'][0]['proof']['block']]
         self.assertEqual(package['introductions'][name],self.book.blocks[pos+1].xp)
-        self.assertNotIn('introduction',package['steps'][0]['world'][0])
+        self.assertNotIn('introduction',episode_steps(package)[0]['world'][0])
         b['entries'][0]['introduction']='Нет такого абзаца в книге.'
         self.assertFalse(pack(self.book,self.spec)['introductions'][name])
     def test_graph(self):
-        a,b=pack(self.book,self.spec)['steps']
+        a,b=episode_steps(pack(self.book,self.spec))
         self.assertNotIn('bridges',a)
         self.assertEqual(len(a['world']),1)
         self.assertEqual(len(b['bridges']),1)
@@ -50,7 +51,7 @@ class WorldTests(unittest.TestCase):
         b['links'][0]['right']='Путь домой'
         b['entries'][0]['proof']=a['entries'][0]['proof']
         review=[]
-        one,two=pack(self.book,self.spec,review)['steps']
+        one,two=episode_steps(pack(self.book,self.spec,review))
         self.assertEqual(len(review),4)
         self.assertNotIn('bridges',one)
         self.assertNotIn('bridges',two)

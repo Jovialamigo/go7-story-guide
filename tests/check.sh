@@ -7,8 +7,11 @@ trap 'rm -rf "$work"' EXIT
 python3 -B tests/check_mac.py
 python3 -B tests/check_11.py
 python3 -B tests/check_15.py
+python3 -B tests/check_encounters.py
+python3 -B tests/check_features.py
 luajit tests/reading.lua
 luajit tests/strict.lua
+luajit tests/position.lua
 python3 -B tests/check_world.py
 python3 -B tests/check_mentions.py
 luajit tests/mentions.lua

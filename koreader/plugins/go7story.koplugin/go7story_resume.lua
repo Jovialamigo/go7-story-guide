@@ -11,11 +11,7 @@ local function cut(s,n,tail)
     if tail then return "…"..s:sub(i) end
     return s:sub(1,i-1).."…"
 end
-local function at(doc,i)
-    local x=doc:getPageXPointer(i)
-    if x and doc:isXPointerInDocument(x) and doc:getPageFromXPointer(x)==i
-        and doc:compareXPointers(x,x)==0 then return x end
-end
+local at=core.pageAnchor
 local boundary=core.pageStart
 local levels={
     recent={history=2,lookback=6,cards=1,bytes=15200,
@@ -179,7 +175,15 @@ function M.collect(g,doc,xp,page,depth,profile)
     -- current page starts there, use the just completed scene instead.
     local h=view.history
     local start=h[#h].xp
-    if doc:compareXPointers(start,limit)==0 then start=h[#h-1] and h[#h-1].xp or first end
+    local edge=doc:compareXPointers(start,limit)
+    -- An episode may end at the heading element and the screen may start
+    -- at its first text node. The zero-length gap contains no new scene.
+    local empty=false
+    if edge==1 and doc:getPageFromXPointer(start)==page then
+        local gap=doc:getTextFromXPointers(start,limit,false)
+        empty=type(gap)=="string" and not gap:find("%S")
+    end
+    if edge==0 or empty then start=h[#h-1] and h[#h-1].xp or first end
     local b,bytes=limit,0
     local fragments={}
     -- Once the story is complete use verified summaries only, never the afterword.

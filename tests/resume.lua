@@ -39,6 +39,23 @@ assert(not body:find("xp0160") and rows[#rows].label=="Стр. 15")
 assert(json.decode(body).model=="deepseek-flash")
 assert(not R.collect(g,doc,xp(159),16))
 assert(not R.collect(g,doc,xp(10),1))
+-- The heading element is a distinct pointer immediately before its text.
+local originalCompare,originalPage,originalText=doc.compareXPointers,doc.getPageFromXPointer,doc.getTextFromXPointers
+function doc:compareXPointers(a,b)
+    if a=="heading" then return b=="heading" and 0 or idx(b)>=160 and 1 or -1 end
+    if b=="heading" then return idx(a)>=160 and -1 or 1 end
+    return originalCompare(self,a,b)
+end
+function doc:getPageFromXPointer(x) return x=="heading" and 16 or originalPage(self,x) end
+function doc:getTextFromXPointers(a,b,select)
+    if a=="heading" then assert(b==xp(160));return "" end
+    return originalText(self,a,b,select)
+end
+g.steps[4].xp="heading"
+local atHeading,materials=R.collect(g,doc,xp(160),16)
+assert(atHeading.first==12 and atHeading.limit==xp(160) and materials[#materials].label=="Стр. 15")
+g.steps[4].xp=xp(160)
+doc.compareXPointers,doc.getPageFromXPointer,doc.getTextFromXPointers=originalCompare,originalPage,originalText
 -- Story deltas must remain local to the same edition, visible episode and actor.
 local older={id="a",actor=1,kind="thread",text="Тайна конверта"}
 local motive={id="b",actor=1,kind="motive",text="Хочет успеть на поезд"}

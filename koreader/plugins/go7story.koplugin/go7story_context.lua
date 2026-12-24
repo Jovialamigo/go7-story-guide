@@ -76,13 +76,13 @@ end
 -- Only plain catch-up questions get the short path. A name, topic or a
 -- card focus keeps the ordinary relevance search.
 local recentWords={}
-for w in ("что как мы я на чем где и за из в книге главе главах последние последний последней последних события событиях событие время раз здесь уже сейчас было есть произошло происходило случилось происходит недавно нового изменилось напомни напомнить мне расскажи кратко пожалуйста остановился остановилась остановились"):gmatch("%S+") do
+for w in ("что как мы я на чем где и за из в книге главе главах последние последний последней последних предыдущей предыдущих прошлой прошлых события событиях событие время раз здесь уже сейчас было есть произошло происходило случилось происходит недавно нового изменилось напомни напомнить мне расскажи кратко пожалуйста остановился остановилась остановились"):gmatch("%S+") do
     recentWords[w]=true
 end
 local function recentQuestion(query)
     for word in query:gmatch("%S+") do if not recentWords[word] then return false end end
     return query:find("произош") or query:find("происход") or query:find("случил")
-        or query:find("событ") or query:find("остановил") or query:find("изменил") or query:find("нового") or query:find("последн") or query:find("недавно") or query:find("сейчас")
+        or query:find("событ") or query:find("остановил") or query:find("изменил") or query:find("нового") or query:find("последн") or query:find("предыдущ") or query:find("прошл") or query:find("недавно") or query:find("сейчас")
 end
 local function recap(e,i)
     return {text=cut(e.text,1400),label=e.section.." · Эпизод "..i,score=10}

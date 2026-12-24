@@ -82,10 +82,11 @@ class Client:
         if not file.exists() and self.args.offline and stage.startswith(('editor ','world ')):
             # Reconstruct only exact historical payloads, newest first.
             from copy import deepcopy
-            import identities,introductions
+            import identities,introductions,encounters
             legacy=deepcopy(payload)
             key='entries' if stage.startswith('world ') else 'people'
-            for extra,fields in ((identities.PROMPT,('identity','identity_quote')),
+            for extra,fields in ((encounters.PROMPT,('moments',)),
+                                 (identities.PROMPT,('identity','identity_quote')),
                                  (introductions.PROMPT,('introduction',))):
                 if extra not in prompt:continue
                 item=legacy['schema']['properties'][key]['items']

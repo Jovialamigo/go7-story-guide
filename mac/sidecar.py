@@ -1,5 +1,5 @@
 """Generate dated, ready-to-read updates. No source paragraphs or model logs."""
-import safe_output,mentions
+import safe_output,mentions,guide_features
 from pathlib import Path
 import re,unicodedata,json
 from generate import render
@@ -113,8 +113,12 @@ def pack(book,spec,review=None):
     identities.publish(steps,original.get('identities',[]))
     result['steps']=steps
     introductions.publish(result,intro)
+    import encounters
+    encounters.publish(book,result,original.get('moments',[]),original.get('edits',{}).get('moments',[]),
+                       original.get('profile',{}).get('roles',False))
     result["mentions"]=mentions.build(book,result)
-    return result
+    encounters.legacy_limits(result)
+    return guide_features.stamp(result)
 
 def export(book,spec,output,review_path=None,work_file=None):
     review=list(spec.get('story_review',[]))
@@ -141,30 +145,38 @@ def export(book,spec,output,review_path=None,work_file=None):
     return path
 
 
-def reindex(book,source,output,intro_path=None,identity_path=None):
+def reindex(book,source,output,intro_path=None,identity_path=None,*,metadata_only=False):
     if source.stat().st_size>MAX:
         raise ValueError('Справочник больше 16 МиБ')
     package=json.loads(source.read_bytes())
     if (not isinstance(package,dict) or package.get('format')!='go7.story'
             or package.get('version')!=1 or not package.get('steps')):
         raise ValueError('Выберите готовый файл .go7.json')
-    index=mentions.build(book,package)
-    package['mentions']=index
+    if package.get('sha256')!=book.id:
+        raise ValueError('Справочник относится к другому EPUB')
+    if not metadata_only:
+        index=mentions.build(book,package)
+        package['mentions']=index
     if intro_path:
         import introductions
         introductions.reviewed(book,package,intro_path)
     if identity_path:
         import identities
         identities.reviewed(book,package,identity_path)
+    package=guide_features.stamp(package)
     raw=encode(package).encode('utf-8')
     if len(raw)>MAX:raise ValueError('Справочник с индексом больше 16 МиБ')
     with safe_output.locked(guide_path(book,output).parent):
         path=guide_path(book,output)
         if path.exists():
             previous=json.loads(path.read_bytes())
-            previous.pop('mentions',None)
-            if previous!={k:v for k,v in package.items() if k!='mentions'}:
+            ignore=set(guide_features.FIELDS)
+            if not metadata_only:ignore.add('mentions')
+            def content(data):return {k:v for k,v in data.items() if k not in ignore}
+            if content(previous)!=content(package):
                 raise ValueError('В папке уже есть другая разметка этой книги. Выберите её для индексации или смените папку.')
         safe_output.write(path,raw)
-    print('Индекс упоминаний · форм',len(index['terms']),'· абзацев',len(index['points'])-1)
+    if metadata_only:
+        print('Генератор',package['generator_version'],'·',', '.join(package['features']))
+    else:print('Индекс упоминаний · форм',len(index['terms']),'· абзацев',len(index['points'])-1)
     print(path)

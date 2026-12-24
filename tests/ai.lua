@@ -18,6 +18,7 @@ end
 local vera=person(1,"Вера","Нашла письмо")
 vera.links={"Брат — Иван"}
 local view={people={vera,person(2,"Иван","Брат Веры")},history={}}
+assert(context.start(view,nil,"Что было в предыдущей главе?",3).recent)
 local ctx=context.start(view,1,"Кто отправил письмо?",3)
 assert(context.batch(ctx,doc,3,1)==false)
 assert(context.batch(ctx,doc,3,1)==true)

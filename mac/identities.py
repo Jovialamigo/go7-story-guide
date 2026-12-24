@@ -37,9 +37,7 @@ def collect(book,spec,groups,edits,audit):
         records.append(dict(xp=xp,id=row['id'],role=row['role'],identity=text))
     if records:spec['identities']=records
 
-def publish(steps,records,manual=False):
-    """Apply changes only at an existing card revision. Reject future names."""
-    by_key={(s['xp'],p['id']):p for s in steps for p in s['changes']}
+def blocked(steps,checks):
     names={}
     for n,s in enumerate(steps,1):
         for group in ('changes','world'):
@@ -48,6 +46,15 @@ def publish(steps,records,manual=False):
                 for name in [p['name'],*p.get('aliases',[])]:
                     if isinstance(name,str) and any(c.isalnum() for c in name):
                         names.setdefault((name,group=='world'),n)
+    payload=dict(entities=[dict(names=[dict(at=n,text=name,whole=whole) for (name,whole),n in names.items()])],
+                 summaries=checks,by_index=True,identity_check=True)
+    result=subprocess.run(['luajit','semantic_guard.lua'],cwd=Path(__file__).parent,
+                          input=json.dumps(payload,ensure_ascii=False),text=True,capture_output=True,check=True)
+    return json.loads(result.stdout)
+
+def publish(steps,records,manual=False):
+    """Apply changes only at an existing card revision. Reject future names."""
+    by_key={(s['xp'],p['id']):p for s in steps for p in s['changes']}
     updates={}
     for row in records:
         key=(row['xp'],row['id'])
@@ -62,11 +69,7 @@ def publish(steps,records,manual=False):
     if updates:
         checks=[dict(through=n,text=updates[(s['xp'],p['id'])],id=p['id'],xp=s['xp'])
                 for n,s in enumerate(steps,1) for p in s['changes'] if (s['xp'],p['id']) in updates]
-        payload=dict(entities=[dict(names=[dict(at=n,text=name,whole=whole) for (name,whole),n in names.items()])],
-                     summaries=checks,by_index=True,identity_check=True)
-        result=subprocess.run(['luajit','semantic_guard.lua'],cwd=Path(__file__).parent,
-                              input=json.dumps(payload,ensure_ascii=False),text=True,capture_output=True,check=True)
-        for i in json.loads(result.stdout):
+        for i in blocked(steps,checks):
             row=checks[i-1]
             key=(row['xp'],row['id'])
             if manual:raise ValueError('В справке встречается будущее имя '+str(key))

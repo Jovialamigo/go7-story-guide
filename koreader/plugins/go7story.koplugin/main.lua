@@ -15,7 +15,6 @@ local resumeTitle=require("go7story_resume").title
 local messages={
     edition="Файл справочника относится к другому изданию EPUB.",
     anchor="Не удалось проверить позиции в этой вёрстке EPUB. Справочник скрыт.",
-    position="Позиция чтения ещё не установилась. Дождитесь окончания синхронизации.",
     format="Справочник повреждён или создан другой версией программы.",
     size="Пустой или слишком большой справочник.",
     missing="Скопируйте JSON для этого EPUB в папку koreader/storyguides.",
@@ -47,6 +46,7 @@ function Guide:init()
     end
 end
 function Guide:showSettings()
+    self.positionRequest=nil
     Settings.open(self)
 end
 function Guide:addToMainMenu(items)
@@ -170,15 +170,15 @@ function Guide:display(query,done,recap,ask)
     end
     local g,err=self:read()
     if not g then return info(messages[err] or messages.format) end
-    local xp,page=core.position(doc,self.ui.rolling)
-    if not xp then return info(messages.position) end
-    local limit=xp
-    if recap then
-        limit=core.pageStart(doc,xp,page)
-        if not limit then return info(messages.position) end
-    end
+    require("go7story_position").run(self,recap or ask,function(xp,page,limit)
+        return self:present(g,query,done,recap,ask,xp,page,limit)
+    end,info)
+end
+function Guide:present(g,query,done,recap,ask,xp,page,limit)
+    local doc=self.ui.document
     local view,why=core.visible(g,doc,limit,done)
-    if not view then return info(messages[why]) end
+    if why=="position" then return why end
+    if not view then return info(messages[why] or messages.anchor) end
     if recap=="resume" then return self:resumeMenu(view,page) end
     if ask then return self:ask() end
     local finish=not done and g.steps[#g.steps].xp=="@end" and page==doc:getPageCount()

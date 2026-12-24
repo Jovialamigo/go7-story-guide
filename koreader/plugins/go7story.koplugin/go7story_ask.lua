@@ -42,6 +42,7 @@ local function closeBusy(t)
     if not ok or not released then note("Проверьте отключение Wi-Fi в GO7 Cover Sync.") end
 end
 function M.cancel(owner)
+    owner.positionRequest=nil
     owner.epoch=(owner.epoch or 0)+1
     local t=owner.askjob
     if t then closeBusy(t) end
@@ -67,7 +68,7 @@ local errors={
     proxy="Для запроса нужно прямое подключение без прокси.",
 }
 local wifiErrors={
-    in_use="Wi-Fi занят синхронизацией. Дождитесь её завершения.",
+    in_use="Wi-Fi временно занят. Повторите через несколько секунд.",
     manual="Включите Wi-Fi или разрешите «Wi-Fi по требованию» в GO7 Cover Sync.",
     changing="Wi-Fi переключается. Повторите отправку через несколько секунд.",
     denied="Cover Sync не смог включить Wi-Fi. Проверьте его настройки.",
@@ -193,12 +194,9 @@ function M.preview(t)
     t.owner:track(dialog)
 end
 
-function M.prepare(owner,person,question)
-    if owner.askjob then return end
+local function prepareAt(owner,person,question,xp,page,limit)
     local doc=owner.ui.document
-    local xp,page=core.position(doc,owner.ui.rolling)
     local g=owner:read()
-    local limit=xp and core.pageStart(doc,xp,page)
     local view=limit and g and core.visible(g,doc,limit,false)
     if view and view.blocked and view.blocked(question) then
         return note("В прочитанной части пока мало сведений.")
@@ -235,6 +233,13 @@ function M.prepare(owner,person,question)
         M.preview(t)
     end
     UI:scheduleIn(.05,nextBatch)
+end
+
+function M.prepare(owner,person,question)
+    if owner.askjob then return end
+    require("go7story_position").run(owner,true,function(xp,page,limit)
+        prepareAt(owner,person,question,xp,page,limit)
+    end,note)
 end
 
 function M.open(owner,person,draft)
@@ -320,17 +325,11 @@ function M.resumePreview(t)
         t.profile.label.." · 1 платный запрос\n\n"..sourceText(t),
         {{"Назад"},{"Отправить",function() submit(t) end}})
 end
-function M.resume(owner)
-    if owner.askjob then return end
+local function resumeAt(owner,xp,page)
     local doc=owner.ui.document
-    if not doc or not owner.ui.rolling or not doc.file:lower():match("%.epub$") then
-        return note("Пересказ доступен в EPUB.")
-    end
     local resume=require("go7story_resume")
-    local xp,page=core.position(doc,owner.ui.rolling)
     local guide=owner:read()
     if not guide then return note("Нужен справочник для этого издания EPUB.") end
-    if not xp then return note("Дождитесь окончания синхронизации.") end
     local depth=settings.depth(owner.ui,page)
     local profile=providers.selected()
     if not profile then return note(selectModel) end
@@ -345,6 +344,17 @@ function M.resume(owner)
     local ok,answer=pcall(resume.cached,t.id)
     if ok and decode(t,answer) then return M.showResume(t,answer) end
     M.preview(t)
+end
+
+function M.resume(owner)
+    if owner.askjob then return end
+    local doc=owner.ui.document
+    if not doc or not owner.ui.rolling or not doc.file:lower():match("%.epub$") then
+        return note("Пересказ доступен в EPUB.")
+    end
+    require("go7story_position").run(owner,true,function(xp,page)
+        resumeAt(owner,xp,page)
+    end,note)
 end
 
 return M

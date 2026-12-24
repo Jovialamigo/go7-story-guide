@@ -106,7 +106,7 @@ local function validStep(step,known,ids)
     return true
 end
 
-function M.load(path,sha,doc)
+local function readGuide(path,sha,doc)
     local f=io.open(path,"rb")
     if not f then return nil,"missing" end
     local bytes=f:read(16*1024*1024+1)
@@ -114,14 +114,19 @@ function M.load(path,sha,doc)
     if not bytes or #bytes>16*1024*1024 then return nil,"size" end
     local ok,g,pos,err=pcall(require("dkjson").decode,bytes)
     if not ok or err or not pos or bytes:find("%S",pos) then return nil,"format" end
-    if type(g)~="table" or g.format~="go7.story" or g.version~=1
-        or not array(g.steps) or #g.steps==0 then return nil,"format" end
-    if g.sha256~=sha then return nil,"edition" end
+    if type(g)~="table" or g.format~="go7.story" then return nil,"format" end
+    if not doc and type(g.version)=="number" and g.version>1 then return nil,"newer" end
+    if g.version~=1 or not array(g.steps) or #g.steps==0 then return nil,"format" end
+    if doc then
+        if g.sha256~=sha then return nil,"edition" end
+    elseif type(g.sha256)~="string" or #g.sha256~=64 or not g.sha256:match("^%x+$") then
+        return nil,"format"
+    end
     if g.mentions and not require("go7story_mentions").valid(g.mentions,array) then g.mentions=nil end
     local function valid(xp)
         return type(xp)=="string" and #xp<=4096 and xp:match("^/body/DocFragment%[%d+%]/body/")
-            and doc:isXPointerInDocument(xp) and doc:getNormalizedXPointer(xp)
-            and doc:compareXPointers(xp,xp)==0
+            and (not doc or (doc:isXPointerInDocument(xp) and doc:getNormalizedXPointer(xp)
+            and doc:compareXPointers(xp,xp)==0))
     end
     local prev=g.start
     if prev~=nil and not valid(prev) then return nil,"anchor" end
@@ -131,7 +136,7 @@ function M.load(path,sha,doc)
         local xp=step.xp
         if xp=="@end" then
             if i~=#g.steps then return nil,"anchor" end
-        elseif not valid(xp) or (prev and doc:compareXPointers(prev,xp)~=1) then
+        elseif not valid(xp) or (doc and prev and doc:compareXPointers(prev,xp)~=1) then
             return nil,"anchor"
         end
         prev=xp
@@ -148,26 +153,72 @@ function M.load(path,sha,doc)
     return g
 end
 
+function M.load(path,sha,doc)
+    if not doc or not sha then return nil,"edition" end
+    return readGuide(path,sha,doc)
+end
+
+-- Library inspection never supplies a document for reading. The edition and
+-- live pointer checks still run independently when the book is opened.
+function M.inspect(path)
+    local g,why=readGuide(path)
+    if not g then return nil,why end
+    return require("go7story_catalog").describe(g)
+end
+
+-- A full-page illustration may be assigned to the preceding page by CRE.
+-- Accept only an actual page-start image, bracketed by independently mapped
+-- adjacent pages. Never extend the reading limit into the following text.
+function M.pageAnchor(doc,page)
+    local x=doc:getPageXPointer(page)
+    if not x or not doc:isXPointerInDocument(x) or doc:compareXPointers(x,x)~=0 then return end
+    local at=doc:getPageFromXPointer(x)
+    if at==page then return x end
+    if at~=page-1 or page<=1 or type(x)~="string" or not x:match("/img%.0$")
+        or page>=doc:getPageCount() then return end
+    local a,b=doc:getPageXPointer(page-1),doc:getPageXPointer(page+1)
+    if a and b and doc:isXPointerInDocument(a) and doc:isXPointerInDocument(b)
+        and doc:getPageFromXPointer(a)==page-1 and doc:getPageFromXPointer(b)==page+1
+        and doc:compareXPointers(a,x)==1 and doc:compareXPointers(x,b)==1 then
+        return x,"image_start"
+    end
+end
+
 function M.position(doc,rolling)
-    local xp=doc:getXPointer()
     local page=doc:getCurrentPage()
-    if not xp or not page or page<1 or page~=rolling.current_page
-        or not doc:isXPointerInDocument(xp) or doc:getPageFromXPointer(xp)~=page
-        or doc:compareXPointers(xp,xp)~=0 then return nil end
-    -- In a reflow or sync the stored position may briefly belong to another page.
+    if not page or page<1 or page~=rolling.current_page then return nil,nil,"reader_page" end
+    local xp=doc:getXPointer()
+    if not xp or not doc:isXPointerInDocument(xp) or doc:compareXPointers(xp,xp)~=0 then
+        return nil,nil,"engine_pointer"
+    end
     local saved=rolling:getLastProgress()
-    if not saved or not doc:isXPointerInDocument(saved) or doc:getPageFromXPointer(saved)~=page then return nil end
+    if not saved or not doc:isXPointerInDocument(saved) then return nil,nil,"saved_pointer" end
+    if doc:getPageFromXPointer(xp)~=page then
+        if xp==saved then
+            local start,why=M.pageAnchor(doc,page)
+            if start==xp and why=="image_start" then return start,page,why end
+        end
+        return nil,nil,"engine_page"
+    end
+    if doc:getPageFromXPointer(saved)~=page then return nil,nil,"saved_page" end
     local cmp=doc:compareXPointers(saved,xp)
-    if cmp==nil then return nil end
-    if cmp==1 then xp=saved end
+    if cmp==1 then
+        -- A restored EPUB container at child offset zero precedes its first
+        -- visible word. Use only the independently verified page start.
+        local parent=type(saved)=="string" and saved:match("^(.*)%.0$")
+        if parent and xp:sub(1,#parent+1)==parent.."/" and M.pageAnchor(doc,page)==xp then
+            return xp,page,"container_start"
+        end
+        xp=saved
+    elseif cmp~=0 and cmp~=-1 then return nil,nil,"pointer_order" end
     return xp,page
 end
 
 -- Readers can report a cursor partway down the page. AI uses the page start.
 function M.pageStart(doc,xp,page)
-    local x=doc:getPageXPointer(page)
-    if not x or not doc:isXPointerInDocument(x) or doc:getPageFromXPointer(x)~=page
-        or doc:compareXPointers(x,x)~=0 then return end
+    if not xp or not page then return end
+    local x=M.pageAnchor(doc,page)
+    if not x then return end
     local cmp=doc:compareXPointers(x,xp)
     if cmp==1 or cmp==0 then return x end
 end

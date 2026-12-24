@@ -107,11 +107,13 @@ def generate(book,args,work,groups,ends):
         write(final/'proposals.json',proposals)
         flags=SimpleNamespace(input=initial,result=final,readback=False,focus=False,compare=False,resolve=False)
         semantic_publish.finish(flags,book,spec,rows,jobs,proposals,client,SimpleNamespace(map=map))
+        moments=spec.get('moments')
         identities=spec.get('identities')
         intro=spec.get('introductions')
         events=spec.get('relations',[])
         spec=load_guide(book,final/'reviewed.json')
         spec['relations']=events
+        if moments:spec['moments']=moments
         if identities:spec['identities']=identities
         if intro:spec['introductions']=intro
     if not args.local_picks:

@@ -23,11 +23,12 @@ def canonical(name):
     return ' '.join(name.casefold().replace('ё','е').split())
 
 def alias_scores(doc,ref,count):
+    left,right=map(safe_output.episode_steps,(doc,ref))
     cards,reference={},{}
     result=[]
     for i in range(count):
-        for state,data in ((cards,doc),(reference,ref)):
-            for c in data['steps'][i]['changes']:
+        for state,data in ((cards,left),(reference,right)):
+            for c in data[i]['changes']:
                 state[c['id']]=(canonical(c['name']),{canonical(alias) for alias in c['aliases']})
         def pairs(state):
             return {(name,alias) for name,aliases in state.values() for alias in aliases}
@@ -42,7 +43,7 @@ def alias_scores(doc,ref,count):
 def names_by_step(doc,sha,anchors):
     if not isinstance(doc,dict) or not isinstance(doc.get('steps'),list) or doc.get('format')!='go7.story' or doc.get('version')!=1 or doc.get('sha256')!=sha:
         raise ValueError('Для сравнения нужен .go7.json от того же EPUB')
-    steps=doc['steps'][:len(anchors)]
+    steps=safe_output.episode_steps(doc)[:len(anchors)]
     if not anchors or [s['xp'] for s in steps]!=anchors:
         raise ValueError('Границы эпизодов расходятся. Проверьте --window, --start и эталон.')
     names={}
@@ -112,7 +113,7 @@ def compare(book,args,groups,ends):
             stat['story']=sum(len(s.get('story',[])) for s in doc['steps'])
             stat['story_rejected']=len(load(work/'story-review.json'))
             stat['steps']=[]
-            for i,step in enumerate(doc['steps']):
+            for i,step in enumerate(safe_output.episode_steps(doc)):
                 duplicates=[n for n,count in Counter(rows[i]).items() if count>1]
                 stat['steps'].append(dict(cards=len(rows[i]),duplicates=duplicates,
                     **(score(rows[:i+1],ref[:i+1]) if ref else {})))
