@@ -11,8 +11,9 @@ for cap in chars("АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭ
     alphabet[ch],lower[cap] = true,ch
 end
 
-function M.key(s,capitals,starts)
+function M.key(s,capitals,starts,ends)
     if type(s)~="string" then return "" end
+    if ends and not starts then starts={} end
     -- Fold typography found in EPUBs, preserving breve in decomposed й.
     s=s:gsub("И\204\134","Й"):gsub("и\204\134","й")
     local out,space = {},false
@@ -23,6 +24,7 @@ function M.key(s,capitals,starts)
         ch=lower[ch] or ch
         if alphabet[ch] or ch:match("^[a-zA-Z0-9]$") then
             if starts and (space or #out==0) then starts[#starts+1]=index end
+            if ends then ends[#starts]=index end
             if capitals and (space or #out==0) then capitals[#capitals+1]=upper~=nil end
             if space and #out>0 then out[#out+1]=" " end
             space=false

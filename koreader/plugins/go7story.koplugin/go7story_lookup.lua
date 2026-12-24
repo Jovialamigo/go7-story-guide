@@ -15,7 +15,7 @@ local function current(panel)
     if xp==panel.xp and page==panel.page then return core.pageStart(doc,xp,page) end
 end
 
--- Keep only one page of buttons and extract its snippets on demand.
+-- Short labels only, for disambiguating a selection.
 local function menu(panel,title,rows,render,selectRow,page)
     local per=5
     local count=math.ceil(#rows/per)
@@ -71,18 +71,14 @@ function M.open(panel,item)
     local g,doc=panel.guide,panel.doc
     local hits=mentions.list(g,panel.view,doc,limit,item)
     if #hits==0 then return note("До этой страницы нет однозначных упоминаний.") end
-    local function label(hit)
-        local row=mentions.read(g,doc,limit,hit)
-        if row then return "Стр. "..row.page.." · "..mentions.excerpt(row,30) end
+    local results=require("go7story_results"):new{
+        owner=panel.owner,doc=doc,guide=g,limit=limit,hits=hits,subject=item.name,
+        valid=function() return current(panel)==limit end,
+    }
+    if #results.groups==0 then
+        results:clearLayout()
+        return note("До этой страницы нет проверенных фрагментов.")
     end
-    local function jump(hit)
-        local owner=panel.owner
-        local row=current(panel)==limit and mentions.read(g,doc,limit,hit)
-        if not row or not owner.ui.link then return note("Не удалось проверить место в книге.") end
-        -- Native KOReader links record the return point in the Back stack.
-        owner:dismiss()
-        owner.ui.link:onGotoLink({xpointer=row.xp,marker_xpointer=row.xp},false,false)
-    end
-    menu(panel,"Упоминания · "..item.name,hits,label,jump,1)
+    panel.owner:track(results)
 end
 return M

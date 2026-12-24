@@ -9,6 +9,7 @@ python3 -B tests/check_11.py
 python3 -B tests/check_world.py
 python3 -B tests/check_mentions.py
 luajit tests/mentions.lua
+luajit tests/results.lua
 luajit tests/passages.lua
 luajit tests/world.lua "$work"
 luajit tests/boundaries.lua "$work"

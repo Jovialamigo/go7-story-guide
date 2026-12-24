@@ -19,7 +19,7 @@ local world=require("go7story_world")
 local floor,max,min=math.floor,math.max,math.min
 local Panel=InputContainer:extend{covers_fullscreen=true}
 
-function Panel:init()
+function Panel:setupScreen()
     local w,h=Screen:getWidth(),Screen:getHeight()
     self.dimen=Geom:new{x=0,y=0,w=w,h=h}
     self.ges_events={
@@ -36,6 +36,10 @@ function Panel:init()
     self.width=floor(w/self.unit)
     self.height=floor(h/self.unit)
     self.fontscale=self.unit*100/Screen:scaleBySize(100)
+end
+
+function Panel:init()
+    self:setupScreen()
     self.tab=(self.recap or #self.view.people==0) and "events" or "people"
     self.stack={}
     self.pages={people=1,events=1,world=1}
