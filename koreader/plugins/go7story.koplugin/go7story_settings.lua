@@ -8,20 +8,20 @@ local providers=require("go7story_providers")
 local M={}
 local preference="go7story_recap_depth"
 local modes={
-    {"auto","Авто","По длительности перерыва"},
-    {"recent","Кратко","Последняя сцена"},
-    {"standard","Стандартно","Последние эпизоды"},
-    {"long","Подробно","Больше предыстории"},
+    {"auto","Авто","Чем дольше перерыв, тем подробнее пересказ"},
+    {"recent","Кратко","Только последняя сцена"},
+    {"standard","Стандартно","Что произошло в последних эпизодах"},
+    {"long","Подробно","Последние события и их предыстория"},
 }
-local function selected()
-    local value=G_reader_settings:readSetting(preference)
+function M.selectedDepth()
+    local value=G_reader_settings and G_reader_settings:readSetting(preference)
     for _,mode in ipairs(modes) do
         if mode[1]==value then return mode end
     end
     return modes[1]
 end
 function M.depth(ui,page)
-    local mode=selected()[1]
+    local mode=M.selectedDepth()[1]
     if mode=="auto" then return require("go7story_break").forReader(ui,page) end
     return mode
 end
@@ -30,7 +30,7 @@ local function note(message)
     UI:show(Info:new{text=message,timeout=4})
 end
 local unavailable="Для ключа API нужно закрытое хранилище KOReader на Android."
-local function remove(owner,done,p)
+function M.remove(owner,done,p)
     local confirm
     confirm=require("ui/widget/confirmbox"):new{
         text="Удалить ключ "..p.name.." с устройства? Для новых ответов и пересказов его придётся ввести заново.",
@@ -46,7 +46,7 @@ end
 
 -- Used from settings, the question draft and both source previews.
 -- Return to the caller without submitting anything or borrowing Wi-Fi.
-function M.editKey(owner,back,p)
+function M.editKey(owner,back,p,from_settings)
     p=p or providers.selected()
     if not p then back();return note("Выберите модель в настройках Story Guide.") end
     local state=key.status(p.id)
@@ -66,8 +66,8 @@ function M.editKey(owner,back,p)
         note("Ключ "..p.name.." сохранён.")
     end
     local buttons={{text="Отмена",id="close",callback=finish}}
-    if state~="missing" then
-        buttons[#buttons+1]={text="Удалить…",callback=function() remove(owner,finish,p) end}
+    if state~="missing" and not from_settings then
+        buttons[#buttons+1]={text="Удалить…",callback=function() M.remove(owner,finish,p) end}
     end
     buttons[#buttons+1]={text="Сохранить",callback=save}
     dialog=Input:new{
@@ -80,73 +80,17 @@ function M.editKey(owner,back,p)
     dialog:onShowKeyboard()
 end
 
-local function chooseDepth(owner,refresh)
-    local dialog
-    local buttons={}
-    local current=selected()
-    for _,mode in ipairs(modes) do
-        local item=mode
-        buttons[#buttons+1]={{text=(item==current and "✓ " or "")..item[2].." · "..item[3],
-            callback=function()
-                if not owner.dialogs[dialog] then return end
-                if item[1]=="auto" then G_reader_settings:delSetting(preference)
-                else G_reader_settings:saveSetting(preference,item[1]) end
-                UI:close(dialog)
-                refresh()
-            end}}
-    end
-    buttons[#buttons+1]={{text="Назад",callback=function() UI:close(dialog) end}}
-    dialog=require("ui/widget/buttondialog"):new{title="На чём я остановился?",buttons=buttons}
-    owner:track(dialog)
-end
 
-local function chooseModel(owner,refresh,current)
-    local dialog
-    local buttons={}
-    for _,item in ipairs(providers.choices) do
-        local p=item
-        local label=(p.id=="openai" and "OpenAI (ChatGPT) · " or "")..p.label
-        buttons[#buttons+1]={{text=(p==current and "✓ " or "")..label,callback=function()
-            if not owner.dialogs[dialog] then return end
-            G_reader_settings:saveSetting(providers.preference,p.model)
-            UI:close(dialog)
-            refresh()
-        end}}
-    end
-    buttons[#buttons+1]={{text="Назад",callback=function() UI:close(dialog) end}}
-    dialog=require("ui/widget/buttondialog"):new{title="ИИ для вопросов и пересказов",buttons=buttons}
-    owner:track(dialog)
+M.modes=modes
+M.unavailable=unavailable
+function M.setDepth(mode)
+    if mode==M.selectedDepth() then return end
+    if mode[1]=="auto" then G_reader_settings:delSetting(preference)
+    else G_reader_settings:saveSetting(preference,mode[1]) end
 end
 
 function M.open(owner)
     if owner.askjob then return note("Дождитесь окончания запроса или отмените его.") end
-    local dialog
-    local p=providers.selected()
-    local state=p and key.status(p.id) or "unknown"
-    local status={saved="Ключ сохранён",missing="Ключ не задан",invalid="Проверьте формат ключа"}
-    local function refresh()
-        if not owner.dialogs[dialog] then return end
-        UI:close(dialog)
-        M.open(owner)
-    end
-    local buttons={}
-    if state~="unavailable" then
-        buttons[#buttons+1]={{text="Модель · "..(p and p.label or "Выбрать"),
-            callback=function() chooseModel(owner,refresh,p) end}}
-    end
-    if p and state~="unavailable" then
-        buttons[#buttons+1]={{text=state=="missing" and "Добавить ключ API" or "Заменить ключ API",
-            callback=function() M.editKey(owner,refresh,p) end}}
-        if state~="missing" then
-            buttons[#buttons+1]={{text="Удалить ключ…",callback=function() remove(owner,refresh,p) end}}
-        end
-        buttons[#buttons+1]={{text="Пересказ · "..selected()[2],callback=function() chooseDepth(owner,refresh) end}}
-    end
-    buttons[#buttons+1]={{text="Закрыть",callback=function() UI:close(dialog) end}}
-    dialog=require("ui/widget/buttondialog"):new{
-        title="Story Guide\n"..(status[state] and (p.name.." · "..status[state]) or (p and unavailable or "Выберите модель ИИ")),
-        title_align="center",buttons=buttons,
-    }
-    owner:track(dialog)
+    owner:track(require("go7story_preferences"):new{owner=owner})
 end
 return M

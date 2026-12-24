@@ -2,14 +2,30 @@
 package.path="mac/lua/?.lua;koreader/plugins/go7story.koplugin/?.lua;"..package.path
 local class={}
 function class:extend(t) return setmetatable(t,{__index=self}) end
-function class:new(t) return self:extend(t) end
+function class:new(t)
+    local obj=self:extend(t)
+    if obj.init then obj:init() end
+    return obj
+end
+function class:getSize()return {w=32,h=32} end
+function class:free()end
+local width,height=1264,1680
+package.loaded.device={hasKeys=function()return false end,screen={
+    getWidth=function()return width end,getHeight=function()return height end,scaleBySize=function(_,n)return n*2 end}}
+package.loaded["ui/geometry"]=class
+package.loaded["ui/gesturerange"]=class
+package.loaded["ui/font"]={getFace=function() return {} end}
+package.loaded["ffi/blitbuffer"]={}
+for _,id in ipairs({"container/inputcontainer","textwidget","textboxwidget","iconwidget"}) do
+    package.loaded["ui/widget/"..id]=class
+end
 function class:onShowKeyboard() self.keyboard=true end
 function class:getInputText() return self.input end
 for _,id in ipairs({"container/widgetcontainer","inputdialog","infomessage","buttondialog","confirmbox","textviewer"}) do
     package.loaded["ui/widget/"..id]=class
 end
 local active,notes={},{}
-local ui={}
+local ui={setDirty=function()end}
 function ui:show(widget)
     if widget.timeout then notes[#notes+1]=widget.text;return end
     active[#active+1]=widget
@@ -25,8 +41,19 @@ function ui:close(widget)
     error("already closed")
 end
 local function top()return assert(active[#active],"no dialog") end
+local function labelAt(w,label)
+    for _,op in ipairs(w.ops) do
+        if op.widget and (op.widget.text or op.widget.icon or ""):find(label,1,true) then return op end
+    end
+end
+local function has(label) return labelAt(top(),label)~=nil end
 local function press(label)
     local w=top()
+    if w.ops then
+        local op=assert(labelAt(w,label),"missing label "..label)
+        local pos={x=op.x+16,y=op.y+16}
+        return w:onTap(nil,{pos=pos})
+    end
     for _,row in ipairs(w.buttons or w.buttons_table) do
         for _,button in ipairs(row) do
             if button.text:find(label,1,true) then button.callback();return end
@@ -38,7 +65,7 @@ package.loaded["ui/uimanager"]=ui
 package.loaded.dispatcher={registerAction=function()end}
 package.loaded.datastorage={}
 package.loaded["libs/libkoreader-lfs"]={}
-package.loaded.go7story_screen={}
+
 package.loaded.go7story_core={position=function()return "xp",2 end}
 package.loaded.go7story_context={}
 package.loaded.go7story_api={request=function()error("network forbidden")end}
@@ -60,7 +87,7 @@ local one,two=string.rep("x",24),string.rep("y",32)
 local Guide=dofile("koreader/plugins/go7story.koplugin/main.lua")
 assert(not Guide.is_doc_only)
 local fm=Guide:new{ui={menu={registerToMainMenu=function() end}}}
-fm:init()
+
 local items={}
 fm:addToMainMenu(items)
 local menu=assert(items.go7story_settings)
@@ -69,18 +96,23 @@ local open=menu.callback
 -- No shared-folder fallback when the native private directory is unavailable.
 key.directory=function()return nil end
 open()
-assert(#top().buttons==1 and top().title:find("Android"))
-press("Закрыть")
+assert(has("Недоступен") and not has("Удалить"))
+press("Ключ API")
+assert(has("Android") and not has("Заменить"))
+top():onBack()
+assert(top().page=="home")
+press("close")
 assert(not key.save(one) and key.status()=="unavailable")
 key.directory=function()return arg[1] end
 open()
-assert(top().title:find("не задан"))
+assert(has("Добавить") and not has("Удалить") and #top().radios==4)
+press("Ключ API")
 press("Добавить")
 assert(top().keyboard and top().input=="" and top().text_type=="password")
 top().input="short";press("Сохранить")
 assert(key.status()=="missing" and #active==2)
 top().input="  "..one.."\n";press("Сохранить")
-assert(#active==1 and key.get()==one and top().title:find("сохранён") and not top().title:find(one))
+assert(#active==1 and key.get()==one and has("сохранён") and not has(one))
 press("Заменить")
 assert(top().input=="")
 top().input=two;press("Отмена")
@@ -99,43 +131,66 @@ assert(top().ok_text=="Удалить" and key.get()==two)
 ui:close(top())
 assert(key.get()==two)
 -- Existing data is not changed by merely viewing preferences or restarting.
-press("Закрыть");open()
+press("close");open()
 assert(key.get()==two and key.status()=="saved")
 -- Credentials are isolated across services, shared by models of the same service.
 assert(key.path()==temp and not key.path("../other"))
 local secret="sk-proj-"..one
 local claude="sk-ant-"..two
 press("Модель");press("GPT-5.4 mini")
-assert(top().title:find("OpenAI") and top().title:find("не задан"))
+assert(has("GPT-5.4 mini") and has("Добавить"))
+press("Ключ API")
 press("Добавить");top().input=claude;press("Сохранить")
 assert(not key.get("openai") and top().keyboard)
 top().input=secret;press("Сохранить")
-press("Модель");press("GPT-5.4 nano")
-assert(key.get("openai")==secret and key.get()==two and top().title:find("сохранён"))
+top():onBack();press("Модель");press("GPT-5.4 nano")
+assert(key.get("openai")==secret and key.get()==two and has("Сохранён"))
 press("Модель");press("Haiku")
-assert(not key.get("anthropic") and top().title:find("не задан"))
-press("Добавить");top().input=claude;press("Сохранить")
-press("Закрыть");open()
-assert(top().title:find("Claude") and key.get("anthropic")==claude)
+assert(not key.get("anthropic") and has("Добавить"))
+press("Ключ API");press("Добавить");top().input=claude;press("Сохранить")
+press("close");open()
+assert(has("Claude") and key.get("anthropic")==claude)
+press("Ключ API")
 press("Удалить ключ")
 local confirmation=top()
 confirmation.ok_callback();ui:close(confirmation)
 assert(key.get("openai")==secret and key.get()==two and not key.get("anthropic"))
-press("Закрыть");model="retired";open()
-assert(top().title:find("Выберите") and not require("go7story_providers").selected())
-press("Модель");press("DeepSeek")
+press("close");model="retired";open()
+assert(has("выберите") and not require("go7story_providers").selected())
+press("Модель");press("DeepSeek Flash")
 for _,pair in ipairs({{"Кратко","recent"},{"Стандартно","standard"},{"Подробно","long"},{"Авто",nil}}) do
-    press("Пересказ");press(pair[1])
+    press(pair[1])
     assert(pref==pair[2] and s.depth({},2)==(pref or "standard"))
     assert(#active==1)
 end
-press("Удалить ключ")
+press("Ключ API");press("Удалить ключ")
 local confirm=top()
 confirm.ok_callback();ui:close(confirm)
-assert(not key.get() and #active==1 and top().title:find("не задан"))
-press("Закрыть")
+assert(not key.get() and #active==1 and has("Добавить"))
+press("close")
+-- Compact and portrait layouts, same value must not create explicit preferences.
+model=nil
+for _,size in ipairs({{1680,1264},{1264,1680},{600,800},{720,850}}) do
+    width,height=unpack(size)
+    open()
+    local w=top()
+    for _,page in ipairs({"home","models","key"}) do
+        w:go(page)
+        for _,zone in ipairs(w.zones) do
+            assert(zone.y>=0 and zone.y+zone.h<=w.height and zone.x+zone.w<=w.width)
+        end
+    end
+    w:onBack()
+    press("Авто");press("Модель");press("DeepSeek Flash")
+    assert(not model and not pref)
+    press("Модель")
+    assert(#w.radios==5 and has("ключ сохранён") and has("нет ключа"))
+    w:onSwipe(nil,{direction="east"})
+    assert(w.page=="home")
+    w:onBack()
+end
 local doc={}
-local reader=Guide:new{ui={document=doc,rolling={}}}
+local reader=Guide:new{ui={document=doc,rolling={},menu=fm.ui.menu}}
 local rmenu={}
 reader:addToMainMenu(rmenu)
 assert(rmenu.go7story_settings and rmenu.go7story_resume and rmenu.go7story)
@@ -168,16 +223,16 @@ assert(top().title:find("Напомнить · DeepSeek Flash") and #active==1 a
 reader:dismiss()
 local f=assert(io.open(temp,"wb"));f:write("bad");f:close()
 assert(key.status()=="invalid" and not key.get())
-rmenu.go7story_settings.callback();press("Заменить")
+rmenu.go7story_settings.callback();press("Ключ API");press("Заменить")
 top().input=one;press("Сохранить");assert(key.get()==one)
 press("Удалить ключ")
 confirm=top();reader:onSuspend();confirm.ok_callback()
 assert(key.get()==one and #active==0)
-rmenu.go7story_settings.callback();press("Заменить")
+rmenu.go7story_settings.callback();press("Ключ API");press("Заменить")
 local edit=top()
 edit.input=two
 reader:onPageUpdate(3)
-edit.buttons[1][3].callback()
+edit.buttons[1][2].callback()
 assert(#active==0 and key.get()==one)
 for _,message in ipairs(notes) do assert(not message:find(one) and not message:find(two)) end
 print("Settings: library, reader, private key lifecycle, recap modes, previews, suspend OK")

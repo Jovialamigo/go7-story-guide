@@ -123,7 +123,7 @@ assert(panel.tab=="people" and panel.view and not panel.person,shown.text)
 package.loaded["ui/widget/buttondialog"]=class
 assert(menu.go7story_settings and menu.go7story_settings.sorting_hint=="setting")
 tap(35,30)
-assert(shown.title:find("Story Guide") and stack[panel])
+assert(shown.page=="home" and #shown.radios==4 and stack[panel])
 ui:close(shown)
 if mode=="world" then
     tap(338,85)
