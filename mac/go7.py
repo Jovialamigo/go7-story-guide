@@ -10,11 +10,11 @@ import edition,safe_output
 def main():
     os.umask(0o077)
     p=argparse.ArgumentParser(description='Справочник для KOReader из EPUB')
-    p.add_argument('action',choices=['plan','build','export','compare','enrich'])
+    p.add_argument('action',choices=['plan','build','export','compare','enrich','index'])
     p.add_argument('epub',type=Path)
     p.add_argument('--output',type=Path,help='папка результата, по умолчанию output рядом с EPUB')
     p.add_argument('--work',type=Path,default=Path.home()/'Library'/'Caches'/'GO7StoryGuide')
-    p.add_argument('--guide',type=Path,help='уже готовый guide.json для export')
+    p.add_argument('--guide',type=Path,help='guide.json для export или .go7.json для index')
     p.add_argument('--world',action='store_true',help='Добавить мир книги и сюжетные линии при сборке')
     p.add_argument('--world-file',type=Path,help='Разметка мира для локального экспорта без модели')
     p.add_argument('--model',help='terra, sol, luna или flash (платный API DeepSeek)',default=os.getenv('GO7_MODEL','gpt-6-luna'))
@@ -57,6 +57,10 @@ def main():
     output=a.output or a.epub.parent/'output'
     if os.getenv('GO7_GUI')=='1' and os.getenv('GO7_SHA') and os.environ['GO7_SHA']!=b.id:
         raise ValueError('EPUB изменился, выбери его снова.')
+    if a.action=='index':
+        if not a.guide or a.edits:p.error('Для index нужен готовый --guide без дополнительных правок')
+        from sidecar import reindex
+        return reindex(b,a.guide,output)
     if a.action!='plan' and not shutil.which('luajit'):p.error('Установите LuaJIT командой brew install luajit')
     if a.edits:
         a.edits_data=edition.read_edits(b,a.edits)

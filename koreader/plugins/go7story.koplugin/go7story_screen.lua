@@ -14,6 +14,7 @@ local Box=require("ui/widget/textboxwidget")
 local Icon=require("ui/widget/iconwidget")
 local BB=require("ffi/blitbuffer")
 local core=require("go7story_core")
+local lookup=require("go7story_lookup")
 local world=require("go7story_world")
 local floor,max,min=math.floor,math.max,math.min
 local Panel=InputContainer:extend{covers_fullscreen=true}
@@ -41,12 +42,6 @@ function Panel:init()
     self.worldQuery=""
     self.category=world.groups[1]
     self.query=self.query or ""
-    if self.selection and #self.selection==1 then
-        self.person=self.selection[1]
-        self.selection=nil
-        self.query=""
-        self.direct=true
-    end
     self:build()
 end
 
@@ -163,7 +158,6 @@ function Panel:setQuery(text)
         return self:refresh()
     end
     self.query=text:match("^%s*(.-)%s*$")
-    self.selection=nil
     self.pages.people=1
     self:refresh()
 end
@@ -294,6 +288,9 @@ function Panel:worldDetail(item,previous)
             self.owner:track(selectDialog)
         end}
     end
+    if self.guide and self.guide.mentions then
+        buttons[2]={{text="Упоминания",callback=function() lookup.open(self,item) end}}
+    end
     dialog=Viewer:new{title=item.name,text=text,buttons_table=buttons,show_menu=false}
     self.owner:track(dialog)
 end
@@ -364,8 +361,7 @@ function Panel:list()
     local rows=view.history
     if isWorld then rows=world.search(view.world,self.category[1],self.worldQuery)
     elseif persons then
-        rows=core.people(self.selection and {people=self.selection} or view,
-            self.selection and "" or self.query,self.alpha)
+        rows=core.people(view,self.query,self.alpha)
     end
     local per=max(1,floor((bottom-y)/(persons and 68 or 89)))
     self.count=max(1,math.ceil(#rows/per))
@@ -451,12 +447,18 @@ function Panel:card()
     else self.count,self.linkpage=1,1 end
     local pad=self.count>1 and 93 or 22
     self:navigation(bottom,self.linkpage,"",nil)
-    local half=w/2
-    self:rect(half,bottom+9,1,37,BB.COLOR_GRAY_9)
-    self:text("История",pad,bottom,half-pad,55,17,true,"center")
-    self:text("Спросить ИИ",half,bottom,half-pad,55,17,true,"center")
-    self:hit(pad,bottom,half-pad,55,history)
-    self:hit(half,bottom,half-pad,55,function() self.owner:ask(p) end)
+    local actions={{"История",history}}
+    if self.guide and self.guide.mentions then
+        actions[#actions+1]={"Упоминания",function()lookup.open(self,p)end}
+    end
+    actions[#actions+1]={"Спросить ИИ",function() self.owner:ask(p) end}
+    local size=(w-2*pad)/#actions
+    for i,a in ipairs(actions) do
+        local x=pad+(i-1)*size
+        if i>1 then self:rect(x,bottom+9,1,37,BB.COLOR_GRAY_9) end
+        self:text(a[1],x,bottom,size,55,size<125 and 15 or 17,true,"center")
+        self:hit(x,bottom,size,55,a[2])
+    end
 end
 function Panel:build()
     self:clearLayout()

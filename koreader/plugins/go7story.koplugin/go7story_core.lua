@@ -108,6 +108,7 @@ function M.load(path,sha,doc)
     if type(g)~="table" or g.format~="go7.story" or g.version~=1
         or not array(g.steps) or #g.steps==0 then return nil,"format" end
     if g.sha256~=sha then return nil,"edition" end
+    if g.mentions and not require("go7story_mentions").valid(g.mentions,array) then g.mentions=nil end
     local function valid(xp)
         return type(xp)=="string" and #xp<=4096 and xp:match("^/body/DocFragment%[%d+%]/body/")
             and doc:isXPointerInDocument(xp) and doc:getNormalizedXPointer(xp)
@@ -217,6 +218,34 @@ function M.find(view,query)
             if term==key or (" "..term.." "):find(" "..key.." ",1,true) then
                 results[#results+1]=card
                 break
+            end
+        end
+    end
+    return results
+end
+
+-- Search only visible names and world entries. A literal passage in a
+-- completed recap is a fallback when a selection names no entity.
+function M.lookup(view,query)
+    local key=names.key(query)
+    local results={}
+    if key=="" then return results end
+    for _,card in ipairs(M.find(view,query)) do
+        results[#results+1]={person=card,label=card.name.." · Персонаж"}
+    end
+    for _,item in ipairs(world.search(view.world,"all",query)) do
+        for term in pairs(item.terms) do
+            if (" "..term.." "):find(" "..key.." ",1,true) then
+                results[#results+1]={world=item,label=item.name.." · "..world.labels[item.kind]}
+                break
+            end
+        end
+    end
+    if #results==0 then
+        for i=#view.history,1,-1 do
+            local e=view.history[i]
+            if (" "..names.key(e.text).." "):find(" "..key.." ",1,true) then
+                results[#results+1]={episode=i,label=e.section.." · Эпизод "..i}
             end
         end
     end

@@ -210,6 +210,10 @@ function M.prepare(owner,person,question)
     local function nextBatch()
         if owner.askjob~=t then return end
         if not current(t) then return M.cancel(owner) end
+        if not t.triedIndex then
+            t.triedIndex=true
+            if context.indexed(ctx,g,view,doc,person and person.id) then ctx.next=0 end
+        end
         local ok,complete=pcall(context.batch,ctx,doc,xp,25)
         if ok and complete==false then return UI:scheduleIn(.01,nextBatch) end
         closeBusy(t)

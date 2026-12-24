@@ -7,6 +7,8 @@ trap 'rm -rf "$work"' EXIT
 python3 -B tests/check_mac.py
 python3 -B tests/check_11.py
 python3 -B tests/check_world.py
+python3 -B tests/check_mentions.py
+luajit tests/mentions.lua
 luajit tests/world.lua "$work"
 luajit tests/boundaries.lua "$work"
 for file in koreader/plugins/go7story.koplugin/*.lua; do

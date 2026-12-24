@@ -181,15 +181,15 @@ final class Runner {
         guard alert.runModal() == .alertFirstButtonReturn else {return}
         run(options.args(book),path,plan)
     }
-    func exportReviewed() {
+    func exportReviewed(index: Bool = false) {
         guard let book, let plan, !busy, !loading, !options.compare else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
-        panel.message = "Выберите рабочий guide.json для этой книги. Экспорт пройдёт без запросов к модели. Границы берутся из разметки."
-        panel.prompt = "Экспортировать"
+        panel.message = index ? "Выберите готовый .go7.json для этого EPUB. Индекс строится на Mac без ИИ." : "Выберите рабочий guide.json для этой книги. Экспорт пройдёт без запросов к модели. Границы берутся из разметки."
+        panel.prompt = index ? "Добавить индекс" : "Экспортировать"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        var args = ["export",book.path,"--guide",url.path]
-        if let file = options.range.edits { args += ["--edits",file.path] }
+        var args = [index ? "index" : "export",book.path,"--guide",url.path]
+        if !index, let file = options.range.edits { args += ["--edits",file.path] }
         run(args,options.result(book,plan),plan)
     }
     private func run(_ args: [String], _ path: URL, _ plan: Plan) {
@@ -318,7 +318,10 @@ struct MainView: View {
                         }
                         Spacer()
                         if !s.options.compare {
-                            Button("Экспорт…") { s.exportReviewed() }.help("Из готового guide.json без модели")
+                            Menu("Экспорт") {
+                                Button("Из разметки guide.json…") { s.exportReviewed() }
+                                Button("Добавить индекс в .go7.json…") { s.exportReviewed(index: true) }
+                            }.fixedSize()
                         }
                         Button("Разделы…") { s.draft = s.options.range; s.showPlan = true }
                     } else if s.loading {

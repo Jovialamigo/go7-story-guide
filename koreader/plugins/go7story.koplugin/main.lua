@@ -34,7 +34,7 @@ function Guide:init()
     self.ui.menu:registerToMainMenu(self)
     if self.ui.highlight then
         self.ui.highlight:addToHighlightDialog("go7story",function(reader)
-            return {text="Кто это?",show_in_highlight_dialog_func=function()
+            return {text="Справочник",show_in_highlight_dialog_func=function()
                 return self.ui.document and self.ui.document.file:lower():match("%.epub$")~=nil
             end,callback=function()
                 local text=reader.selected_text and reader.selected_text.text
@@ -146,15 +146,16 @@ function Guide:display(query,done,recap,ask)
     if #view.people==0 and #view.history==0 and not finish then
         return info("До начала этой страницы ещё нет завершённых эпизодов.")
     end
-    local matches=query and core.find(view,query)
-    if matches and #matches==0 then return info("В прочитанных фрагментах такого имени пока нет.") end
+    local matches=query and core.lookup(view,query)
+    if matches and #matches==0 then return info("В прочитанной части совпадений пока нет.") end
     local props=self.ui.doc_props or (doc.getProps and doc:getProps()) or {}
     local book=props.title or doc.file:match("([^/]+)%.[^%.]+$") or title
     local screen=ScreenGuide:new{
         owner=self,view=view,book=book,page=page,total=doc:getPageCount(),
-        finish=finish,selection=matches,query=query,recap=recap,
+        finish=finish,guide=g,doc=doc,xp=xp,recap=recap,
     }
     self:track(screen)
+    if matches then require("go7story_lookup").choose(screen,matches) end
     if recap and #view.history>0 then screen:episode(#view.history,true) end
 end
 function Guide:open(...)

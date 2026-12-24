@@ -128,6 +128,27 @@ function M.start(view,person_id,question,page)
             person=focus and focus.name,score=score,next=page-1}
 end
 
+-- Sample recent and older mentions, bounded even for the protagonist.
+-- No known name, old guide or no usable match: retain the page-based search.
+function M.indexed(ctx,g,view,doc,person)
+    if not g.mentions then return false end
+    local index=require("go7story_mentions")
+    local focus
+    for _,card in ipairs(view.people) do if card.id==person then focus=card;break end end
+    local hits=index.list(g,view,doc,ctx.limit,focus,ctx.question)
+    local samples=math.min(24,#hits)
+    for i=1,samples do
+        local n=i
+        if samples==24 and i>12 then n=12+math.ceil((i-12)*(#hits-12)/12) end
+        local row=index.read(g,doc,ctx.limit,hits[n])
+        if row then
+            local excerpt=#row.text<=1100 and row.text or cut(index.excerpt(row,490),1100)
+            keep(ctx.fragments,3,ctx.score(excerpt),"Стр. "..row.page,excerpt)
+        end
+    end
+    return #ctx.fragments>0
+end
+
 -- Extract a complete preceding page only when both anchors round-trip.
 -- The caller also checks the reading position before sending and showing.
 function M.batch(ctx,doc,xp,batch)

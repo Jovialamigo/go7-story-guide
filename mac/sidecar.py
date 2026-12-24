@@ -1,5 +1,5 @@
 """Generate dated, ready-to-read updates. No source paragraphs or model logs."""
-import safe_output
+import safe_output,mentions
 from pathlib import Path
 import re,unicodedata,json
 from generate import render
@@ -106,6 +106,7 @@ def pack(book,spec,review=None):
     if spec.get('end')==steps[-1]['xp'] and spec['end']!='@end':
         result['stop']=spec['end']
     result['steps']=steps
+    result["mentions"]=mentions.build(book,result)
     return result
 
 def export(book,spec,output,review_path=None,work_file=None):
@@ -131,3 +132,26 @@ def export(book,spec,output,review_path=None,work_file=None):
     print(f"Готово · {len(package['steps'][-1]['order'])} карточек · {sum('recap' in s for s in package['steps'])} пересказов · {len(raw)//1024} КиБ")
     print(path)
     return path
+
+
+def reindex(book,source,output):
+    if source.stat().st_size>MAX:
+        raise ValueError('Справочник больше 16 МиБ')
+    package=json.loads(source.read_bytes())
+    if (not isinstance(package,dict) or package.get('format')!='go7.story'
+            or package.get('version')!=1 or not package.get('steps')):
+        raise ValueError('Выберите готовый файл .go7.json')
+    index=mentions.build(book,package)
+    package['mentions']=index
+    raw=encode(package).encode('utf-8')
+    if len(raw)>MAX:raise ValueError('Справочник с индексом больше 16 МиБ')
+    with safe_output.locked(guide_path(book,output).parent):
+        path=guide_path(book,output)
+        if path.exists():
+            previous=json.loads(path.read_bytes())
+            previous.pop('mentions',None)
+            if previous!={k:v for k,v in package.items() if k!='mentions'}:
+                raise ValueError('В папке уже есть другая разметка этой книги. Выберите её для индексации или смените папку.')
+        safe_output.write(path,raw)
+    print('Индекс упоминаний · форм',len(index['terms']),'· абзацев',len(index['points'])-1)
+    print(path)
