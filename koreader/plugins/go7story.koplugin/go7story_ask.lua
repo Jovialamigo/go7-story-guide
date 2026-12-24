@@ -212,7 +212,12 @@ function M.prepare(owner,person,question)
         if not current(t) then return M.cancel(owner) end
         if not t.triedIndex then
             t.triedIndex=true
-            if context.indexed(ctx,g,view,doc,person and person.id) then ctx.next=0 end
+            local ok,found=pcall(context.indexed,ctx,g,view,doc,person and person.id)
+            if not ok then
+                closeBusy(t)
+                return note("Не удалось проверить границы текста. Запрос отменён.")
+            end
+            if found then ctx.next=0 end
         end
         local ok,complete=pcall(context.batch,ctx,doc,xp,25)
         if ok and complete==false then return UI:scheduleIn(.01,nextBatch) end

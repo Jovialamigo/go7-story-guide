@@ -26,7 +26,7 @@ local function each(view,fn)
     for _,card in ipairs(view.people) do
         for _,term in ipairs(card.terms) do fn(card,term) end
     end
-    for _,entry in ipairs(view.world.list) do
+    for _,entry in ipairs(view.world and view.world.list or {}) do
         for term in pairs(entry.terms) do fn(entry,term) end
     end
 end
@@ -42,7 +42,7 @@ end
 -- Merge inflected forms and prefer the longest unambiguous match per paragraph.
 function M.list(g,view,doc,limit,focus,question)
     local idx=g.mentions
-    if not idx or not limit then return {} end
+    if not idx or not limit then return {},{} end
     local forms=owners(view)
     local wanted={}
     if focus then wanted[focus]=true end
@@ -52,9 +52,10 @@ function M.list(g,view,doc,limit,focus,question)
             if item and q:find(" "..term.." ",1,true) then wanted[item]=true end
         end
     end
-    local hits,by={},{}
+    local hits,by,terms={},{},{}
     for term,item in pairs(forms) do
         if item and wanted[item] then
+            if question then terms[term]=item end
             local postings=idx.terms[term] or {}
             for j=1,#postings,2 do
                 local n=postings[j]
@@ -63,6 +64,10 @@ function M.list(g,view,doc,limit,focus,question)
                     h={n=n}
                     by[n]=h
                     hits[#hits+1]=h
+                end
+                if question then
+                    h.entities=h.entities or {}
+                    h.entities[item]=true
                 end
                 if not h.term or #term>#h.term or #term==#h.term and term<h.term then
                     h.term,h.offset=term,postings[j+1]
@@ -84,7 +89,7 @@ function M.list(g,view,doc,limit,focus,question)
     end
     local result={}
     for i=lo,#hits do result[#result+1]=hits[i] end
-    return result
+    return result,terms
 end
 
 -- Show the actual spelling and punctuation around the matched word.
@@ -112,9 +117,12 @@ function M.excerpt(row,width)
     return (first>1 and "…" or "")..chunk:match("^%s*(.-)%s*$")..(offsets[last] and "…" or "")
 end
 
-local function read(g,doc,limit,hit)
+-- Validate both endpoints for every paragraph, even a neighbour without
+-- its own posting. Validate before asking the document to extract text.
+local function paragraph(g,doc,limit,n)
     local points=g.mentions.points
-    local a,b=points[hit.n],points[hit.n+1]
+    local a,b=points[n],points[n+1]
+    if not a or not b then return end
     local first=g.start or g.steps[1].xp
     if b=="@end" or first=="@end" or not doc:isXPointerInDocument(a) or not doc:isXPointerInDocument(b)
         or doc:compareXPointers(a,b)~=1 then return end
@@ -125,7 +133,20 @@ local function read(g,doc,limit,hit)
         if cmp~=0 and cmp~=1 then return end
     end
     local text=doc:getTextFromXPointers(a,b,false)
-    if type(text)~="string" or not (" "..names.key(text).." "):find(" "..hit.term.." ",1,true) then return end
+    if type(text)~="string" or not text:find("%S") then return end
+    local page=doc:getPageFromXPointer(a)
+    if not page or page<1 or page>=doc:getPageFromXPointer(limit) then return end
+    return {xp=a,page=page,text=text:gsub("%s+"," "):match("^%s*(.-)%s*$")}
+end
+function M.paragraph(...)
+    local ok,row=pcall(paragraph,...)
+    if ok then return row end
+end
+
+local function read(g,doc,limit,hit)
+    local row=paragraph(g,doc,limit,hit.n)
+    if not row or not (" "..names.key(row.text).." "):find(" "..hit.term.." ",1,true) then return end
+    local a,b=row.xp,g.mentions.points[hit.n+1]
     local target=a
     if hit.offset>0 and a:match("/text%(%)%.0$") then
         local hint=a:sub(1,-2)..hit.offset
@@ -136,7 +157,7 @@ local function read(g,doc,limit,hit)
     end
     local page=doc:getPageFromXPointer(target)
     if not page or page<1 or page>=doc:getPageFromXPointer(limit) then return end
-    return {xp=target,page=page,term=hit.term,text=text:gsub("%s+"," "):match("^%s*(.-)%s*$")}
+    return {xp=target,page=page,term=hit.term,text=row.text}
 end
 function M.read(...)
     local ok,row=pcall(read,...)

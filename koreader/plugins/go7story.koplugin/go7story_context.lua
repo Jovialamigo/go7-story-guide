@@ -4,9 +4,9 @@ local names=require("go7story_names")
 local M={}
 local stop={}
 for s in ("кто что это эта этот как его она они мне уже где для или почему зачем когда про чем чего есть был была было какие какой какая который очень откуда себя мог дай расскажи напомни объясни кратко книге зовут звали знает знаем было случилось произошло герой сейчас здесь ним него ему ней"):gmatch("%S+") do stop[s]=true end
-local function words(s)
+local function words(s,normalized)
     local t={}
-    for word in names.key(s):gmatch("%S+") do
+    for word in (normalized or names.key(s)):gmatch("%S+") do
         if not stop[word] and #word>=5 then t[word]=true end
     end
     return t
@@ -32,7 +32,7 @@ local function stem(word)
     if #word<10 then return word end
     return (word:gsub("[\194-\244][\128-\191]*$",""))
 end
-local function ranker(query,focus)
+local function ranker(query,focus,terms)
     local weights={}
     local function add(s,n)
         for word in pairs(words(s)) do
@@ -41,13 +41,19 @@ local function ranker(query,focus)
         end
     end
     add(query,4)
+    if terms then
+        for term in pairs(terms) do
+            for token in pairs(words(term,term)) do weights[stem(token)]=nil end
+        end
+    end
     if focus then
         add(focus.name,3)
         for _,name in ipairs(focus.aliases) do add(name,3) end
     end
-    return function(s)
+    if not next(weights) then return function()return 0 end end
+    return function(s,normalized)
         local score,seen=0,{}
-        for word in pairs(words(s)) do
+        for word in pairs(words(s,normalized)) do
             local k=stem(word)
             if weights[k] and not seen[k] then
                 score=score+weights[k]
@@ -66,12 +72,35 @@ local function keep(t,limit,score,label,text)
         t[limit+1]=nil
     end
 end
+-- Only plain catch-up questions get the short path. A name, topic or a
+-- card focus keeps the ordinary relevance search.
+local recentWords={}
+for w in ("что как мы я на чем где и за из в книге главе главах последние последний последней последних события событиях событие время раз здесь уже сейчас было есть произошло происходило случилось происходит недавно нового изменилось напомни напомнить мне расскажи кратко пожалуйста остановился остановилась остановились"):gmatch("%S+") do
+    recentWords[w]=true
+end
+local function recentQuestion(query)
+    for word in query:gmatch("%S+") do if not recentWords[word] then return false end end
+    return query:find("произош") or query:find("происход") or query:find("случил")
+        or query:find("событ") or query:find("остановил") or query:find("изменил") or query:find("нового") or query:find("последн") or query:find("недавно") or query:find("сейчас")
+end
+local function recap(e,i)
+    return {text=cut(e.text,1400),label=e.section.." · Эпизод "..i,score=10}
+end
+
 function M.start(view,person_id,question,page)
     local focus
     for _,p in ipairs(view.people) do
         if p.id==person_id then focus=p;break end
     end
     if person_id and not focus then return end
+    local query=names.key(question)
+    local history=view.history
+    if not focus and recentQuestion(query) then
+        local recent={}
+        for i=math.max(1,#history-1),#history do recent[#recent+1]=recap(history[i],i) end
+        return {cards={},facts=recent,fragments={},page=page,question=question,
+            recent=true,next=page-1}
+    end
     local score=ranker(question,focus)
     local facts,cards={},{}
     for _,p in ipairs(view.people) do
@@ -93,7 +122,6 @@ function M.start(view,person_id,question,page)
         end
     end
     -- Only current, already visible versions of motives and open questions.
-    local query=names.key(question)
     local why=query:find("почему") or query:find("зачем") or query:find("причин")
     local people={}
     for _,p in ipairs(view.people) do people[p.id]=p.name end
@@ -110,43 +138,54 @@ function M.start(view,person_id,question,page)
         local title=({thread="Открытый вопрос",motive="Мотив",resolve="Итог",cause="Причина и следствие"})[item.kind]
         keep(facts,3,weight,title.." · Эпизод "..row.episode,cut(value,1000))
     end
+    local topic,topScore=nil,0
     for i=#view.history,1,-1 do
         local e=view.history[i]
-        keep(facts,3,score(e.text),e.section.." · Эпизод "..i,cut(e.text,1400))
+        local relevance=score(e.text)
+        if relevance>topScore then topic,topScore=i,relevance end
+        keep(facts,3,relevance,e.section.." · Эпизод "..i,cut(e.text,1400))
     end
     for _,entry in ipairs(require("go7story_world").relevant(view.world,question,score,3)) do
         keep(facts,3,entry.weight,entry.label,cut(entry.text,1000))
     end
     if #cards==0 and not focus and #facts==0 and #view.history>0 then
-        local key=names.key(question)
-        if key:find("последн") or key:find("сейчас") or key:find("недавно") or key:find("произошло") then
+        if query:find("последн") or query:find("сейчас") or query:find("недавно") or query:find("произошло") then
             local e=view.history[#view.history]
             keep(facts,1,1,e.section,cut(e.text,1400))
         end
     end
     return {cards=cards,facts=facts,fragments={},page=page,question=question,
-            person=focus and focus.name,score=score,next=page-1}
+            person=focus and focus.name,topic=topic,score=score,next=page-1}
 end
 
--- Sample recent and older mentions, bounded even for the protagonist.
--- No known name, old guide or no usable match: retain the page-based search.
+-- Named queries use the index. For a topic found in a completed recap
+-- without a matching entity, search just that episode for supporting text.
 function M.indexed(ctx,g,view,doc,person)
+    if ctx.recent or not ctx.limit then return false end
     if not g.mentions then return false end
-    local index=require("go7story_mentions")
     local focus
-    for _,card in ipairs(view.people) do if card.id==person then focus=card;break end end
-    local hits=index.list(g,view,doc,ctx.limit,focus,ctx.question)
-    local samples=math.min(24,#hits)
-    for i=1,samples do
-        local n=i
-        if samples==24 and i>12 then n=12+math.ceil((i-12)*(#hits-12)/12) end
-        local row=index.read(g,doc,ctx.limit,hits[n])
-        if row then
-            local excerpt=#row.text<=1100 and row.text or cut(index.excerpt(row,490),1100)
-            keep(ctx.fragments,3,ctx.score(excerpt),"Стр. "..row.page,excerpt)
+    for _,p in ipairs(view.people) do if p.id==person then focus=p;break end end
+    local found,named=require("go7story_passages").find(ctx,g,view,doc,focus,ranker)
+    if found or named then return found end
+    local i=ctx.topic
+    if not person and i then
+        local e=view.history[i]
+        local first=i>1 and view.history[i-1].xp or ctx.first
+        if not e.xp or not first or first=="@end" or e.xp=="@end" then return false end
+        local function ordered(a,b)
+            local cmp=doc:compareXPointers(a,b)
+            return cmp==0 or cmp==1
+        end
+        if (ctx.first and not ordered(ctx.first,first)) or (ctx.stop and not ordered(e.xp,ctx.stop)) then return false end
+        if ordered(e.xp,ctx.limit) and doc:compareXPointers(first,e.xp)==1 then
+            local page=doc:getPageFromXPointer(e.xp)
+            if page and page>0 then
+                ctx.first,ctx.stop,ctx.next=first,e.xp,math.min(page,ctx.page-1)
+                ctx.timeline=true
+            end
         end
     end
-    return #ctx.fragments>0
+    return false
 end
 
 -- Extract a complete preceding page only when both anchors round-trip.
@@ -161,7 +200,7 @@ function M.batch(ctx,doc,xp,batch)
     end
     for _=1,batch do
         local i=ctx.next
-        if i<1 then return true end
+        if i<1 or (ctx.recent and i<ctx.page-2) then ctx.next=0;return true end
         local a,b=doc:getPageXPointer(i),doc:getPageXPointer(i+1)
         ctx.next=i-1
         local cmp=b and doc:compareXPointers(b,ctx.limit)
@@ -188,16 +227,24 @@ function M.batch(ctx,doc,xp,batch)
             local text=a~=b and doc:getTextFromXPointers(a,b,false)
             if type(text)=="string" and #text>0 then
                 local best,chunk=0,""
-                local buf=""
-                local function consider()
-                    local n=ctx.score(buf)
-                    if n>best then best,chunk=n,buf end
+                if ctx.recent then
+                    -- The end of the last complete page matters more than a
+                    -- question keyword that may not be present in the book.
+                    local start=math.max(1,#text-1099)
+                    while start<#text and text:byte(start)>=128 and text:byte(start)<192 do start=start+1 end
+                    best,chunk=1+(ctx.page-i)*.1,text:sub(start)
+                else
+                    local buf=""
+                    local function consider()
+                        local n=ctx.score(buf)
+                        if n>best then best,chunk=n,buf end
+                    end
+                    for word in text:gmatch("%S+") do
+                        if #buf+#word>1100 then consider();buf="" end
+                        buf=buf=="" and word or buf.." "..word
+                    end
+                    consider()
                 end
-                for word in text:gmatch("%S+") do
-                    if #buf+#word>1100 then consider();buf="" end
-                    buf=buf=="" and word or buf.." "..word
-                end
-                consider()
                 keep(ctx.fragments,3,best,"Стр. "..i,cut(chunk,1100))
             end
         end
