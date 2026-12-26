@@ -1,5 +1,8 @@
 -- Simulate one screen per EPUB paragraph or split point, never device pagination.
 package.path="koreader/plugins/go7story.koplugin/?.lua;mac/lua/?.lua;"..package.path
+local en=os.getenv("GO7_TEST_LANGUAGE")=="en"
+G_reader_settings={readSetting=function(_,k) if k=="language" then return en and "en" or "ru" end end}
+local recent=en and "What happened recently?" or "Что случилось недавно?"
 local core=require("go7story_core")
 local Q=require("go7story_context")
 local R=require("go7story_resume")
@@ -32,7 +35,7 @@ local g=assert(core.load(arg[1],arg[2],d))
 d.start=at[g.start or g.steps[1].xp]
 local function validate(view,rows)
     for i,r in ipairs(rows) do
-        assert(r.id==i and r.text:find("%S") and not r.text:find("Этот пересказ пока скрыт",1,true))
+        assert(r.id==i and r.text:find("%S") and not r.text:find(en and "This recap is still hidden" or "Этот пересказ пока скрыт",1,true))
         assert(not view.blocked or not (view.blocked(r.label) or view.blocked(r.text)))
     end
 end
@@ -46,7 +49,7 @@ local function checkPeople(view,x,n)
     end
     for i=1,math.min(4,#view.people) do
         local p=view.people[i]
-        local question="Кто такой "..p.name.."?"
+        local question=(en and "Who is " or "Кто такой ")..p.name.."?"
         if not view.blocked(question) then
             local ctx=Q.start(view,p.id,question,n)
             ctx.first,ctx.limit,ctx.stop=g.start or g.steps[1].xp,x,g.stop
@@ -57,7 +60,7 @@ local function checkPeople(view,x,n)
                 local rows=Q.sources(ctx)
                 validate(view,rows)
                 for _,row in ipairs(rows) do
-                    if row.label:find("^Стр%.") then withPages=withPages+1;break end
+                    if row.label:find(en and "^Page " or "^Стр%.") then withPages=withPages+1;break end
                 end
             end
             named=named+1
@@ -88,7 +91,7 @@ for _,step in ipairs(g.steps) do
             end
             if view.blocked and g.mentions then checkPeople(view,x,n) end
             if view.history[episodes].hidden then hidden=hidden+1 end
-            local ctx=Q.start(view,nil,"Что случилось недавно?",n)
+            local ctx=Q.start(view,nil,recent,n)
             ctx.first,ctx.limit,ctx.stop=g.start or g.steps[1].xp,x,g.stop
             assert(Q.batch(ctx,d,x,25))
             local qrows=Q.sources(ctx)
@@ -99,7 +102,7 @@ for _,step in ipairs(g.steps) do
                 validate(view,rows)
                 if c.first then
                     assert(rows[#rows].kind=="page" and #api.payload(c,rows)<=api.maxBytes)
-                    assert(rows[#rows].label=="Стр. "..(n-1))
+                    assert(rows[#rows].label==(en and "Page " or "Стр. ")..(n-1))
                     requests=requests+1
                 end
             elseif rows=="hidden" then
@@ -177,7 +180,7 @@ for i=#selected,1,-1 do
     assert(shown=="ok" and not R.cached(old) and R.cached(new))
     local x=d:getXPointer()
     local view=assert(core.visible(g,d,x,false))
-    local question="Что случилось недавно?"
+    local question=recent
     local c=Q.start(view,nil,question,n)
     c.first,c.stop,c.limit=g.start or g.steps[1].xp,g.stop,x
     assert(Q.batch(c,d,x,25))
@@ -187,7 +190,7 @@ for i=#selected,1,-1 do
         assert(cache.storeAnswer(id,rows,"ok"))
         shown=nil;ask.prepare(reader,nil,question)
         assert(shown and shown:find("ok"))
-        assert(dialog.buttons_table[1][2].text=="К чтению")
+        assert(dialog.buttons_table[1][2].text==(en and "Back to book" or "К чтению"))
         dialog.buttons_table[1][2].callback()
         reads=0;shown=nil;ask.prepare(reader,nil,question)
         assert(reads==0 and shown and shown:find("ok"))

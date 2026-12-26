@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- Wait only for explicit UI actions. Background painting and in-flight API
 -- checks must never schedule work or follow the reader onto another page.
 local core=require("go7story_core")
@@ -55,15 +56,15 @@ function M.run(owner,atStart,action,notify)
                 if not pcall(attempt,i+1) and owner.positionRequest==ticket then
                     owner.positionRequest=nil
                     trace("failed","retry_error",page,rolling)
-                    notify("Не удалось проверить позицию чтения.")
+                    notify(tr("Не удалось проверить позицию чтения.","Could not verify the reading position."))
                 end
             end)
             return
         end
         owner.positionRequest=nil
         trace("blocked",why,page,rolling)
-        notify(applying(ui) and "Идёт синхронизация позиции. Повторите после её завершения."
-            or "Позиция чтения не подтверждена. Попробуйте открыть справочник ещё раз.")
+        notify(applying(ui) and tr("Идёт синхронизация позиции. Повторите после её завершения.","Syncing your reading position. Try again when it finishes.")
+            or tr("Позиция чтения не подтверждена. Попробуйте открыть справочник ещё раз.","Reading position unconfirmed. Reopen the guide."))
     end
     attempt(0)
 end

@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- Build a small, auditable set of sources from a *visible* snapshot.
 -- Never use the full JSON, the EPUB title, the TOC or annotation files.
 local names=require("go7story_names")
@@ -5,7 +6,7 @@ local M={}
 local core=require("go7story_core")
 local evidence=require("go7story_evidence")
 local stop={}
-for s in ("кто что это эта этот как его она они мне уже где для или почему зачем когда про чем чего есть был была было какие какой какая который очень откуда себя мог дай расскажи напомни объясни кратко книге зовут звали знает знаем было случилось произошло герой сейчас здесь ним него ему ней"):gmatch("%S+") do stop[s]=true end
+for s in ("who what why when where how which whom whose does did are was were has have had the for from with this that these those about tell know book please can could would and her his their they she him why happened recently remind explain here there into been doing before after кто что это эта этот как его она они мне уже где для или почему зачем когда про чем чего есть был была было какие какой какая который очень откуда себя мог дай расскажи напомни объясни кратко книге зовут звали знает знаем было случилось произошло герой сейчас здесь ним него ему ней"):gmatch("%S+") do stop[s]=true end
 local function words(s,normalized)
     local t={}
     for word in (normalized or names.key(s)):gmatch("%S+") do
@@ -20,6 +21,7 @@ local function cut(s,n)
 end
 local family={}
 for _,group in ipairs({
+    "father dad daddy", "mother mom mum mommy", "brother brothers", "sister sisters",
     "отец отца отцу отцом отце папа папы папу папе папой",
     "мать матери маму мамы мама маме матерью мамой",
     "брат брата брате брату братом", "сестра сестре сестры сестру сестрой",
@@ -77,12 +79,15 @@ end
 -- Only plain catch-up questions get the short path. A name, topic or a
 -- card focus keeps the ordinary relevance search.
 local recentWords={}
-for w in ("что как мы я на чем где и за из в книге главе главах последние последний последней последних предыдущей предыдущих прошлой прошлых события событиях событие время раз здесь уже сейчас было есть произошло происходило случилось происходит недавно нового изменилось напомни напомнить мне расскажи кратко пожалуйста остановился остановилась остановились"):gmatch("%S+") do
+for w in ("what has have had just happened happens happening changed recently lately last latest events episode episodes scene scenes chapter chapters previous ago now in the book time remind tell me about please where did we i leave left off recap so far catch up what s new is going on что как мы я на чем где и за из в книге главе главах последние последний последней последних предыдущей предыдущих прошлой прошлых события событиях событие время раз здесь уже сейчас было есть произошло происходило случилось происходит недавно нового изменилось напомни напомнить мне расскажи кратко пожалуйста остановился остановилась остановились"):gmatch("%S+") do
     recentWords[w]=true
 end
 local function recentQuestion(query)
     for word in query:gmatch("%S+") do if not recentWords[word] then return false end end
-    return query:find("произош") or query:find("происход") or query:find("случил")
+    return query:find("happen") or query:find("recent") or query:find("last") or query:find("latest")
+        or query:find("previous") or query:find("recap") or query:find("leave off") or query:find("left off")
+        or query:find("catch up") or query:find("changed") or query:find("events") or query:find("going on")
+        or query:find("произош") or query:find("происход") or query:find("случил")
         or query:find("событ") or query:find("остановил") or query:find("изменил") or query:find("нового") or query:find("последн") or query:find("предыдущ") or query:find("прошл") or query:find("недавно") or query:find("сейчас")
 end
 local function recap(e,i)
@@ -149,7 +154,7 @@ function M.start(view,person_id,question,page)
         local identity=score(p.name.." "..table.concat(p.aliases," "))
         local weight=score(summary)+score(p.role)*.25+identity*.5+(p==focus and 100 or 0)
         if named and named[p] then weight=weight+8 end
-        keep(cards,2,weight,"Карточка · "..p.name,cut(summary,1700))
+        keep(cards,2,weight,tr("Карточка · ","Character · ")..p.name,cut(summary,1700))
         for _,rows in ipairs({p.highlights,p.history}) do
             for _,r in ipairs(rows) do
                 local relevance=score(r[2])
@@ -175,8 +180,8 @@ function M.start(view,person_id,question,page)
         local weight=score(value)
         if focus and focus.id==item.actor then weight=weight+3 end
         if why and weight>0 and (item.kind=="motive" or item.kind=="cause") then weight=weight+5 end
-        local title=({thread="Открытый вопрос",motive="Мотив",resolve="Итог",cause="Причина и следствие"})[item.kind]
-        keep(facts,3,weight,title.." · Эпизод "..row.episode,cut(value,item.kind=="motive" and 1900 or 1000))
+        local title=({thread=tr("Открытый вопрос","Open question"),motive=tr("Мотив","Motive"),resolve=tr("Итог","Outcome"),cause=tr("Причина и следствие","Cause and effect")})[item.kind]
+        keep(facts,3,weight,title..tr(" · Эпизод "," · Episode ")..row.episode,cut(value,item.kind=="motive" and 1900 or 1000))
     end
     local topic,topScore=nil,0
     for i=#view.history,1,-1 do
@@ -189,7 +194,7 @@ function M.start(view,person_id,question,page)
         keep(facts,3,entry.weight,entry.label,cut(entry.text,1000))
     end
     if #cards==0 and not focus and #facts==0 and #view.history>0 then
-        if query:find("последн") or query:find("сейчас") or query:find("недавно") or query:find("произошло") then
+        if query:find("recent") or query:find("latest") or query:find("happened") or query:find("последн") or query:find("сейчас") or query:find("недавно") or query:find("произошло") then
             local e=view.history[#view.history]
             if not e.hidden then keep(facts,1,1,core.episodeLabel(e,#view.history),cut(e.text,1400)) end
         end
@@ -300,7 +305,7 @@ local function scan(ctx,doc,xp,batch)
                 end
                 -- CRengine may return only line breaks for an illustration.
                 if best>0 and chunk:find("%S") and not (ctx.blocked and ctx.blocked(chunk)) then
-                    keep(ctx.fragments,3,best,"Стр. "..i,cut(chunk,1100))
+                    keep(ctx.fragments,3,best,tr("Стр. ","Page ")..i,cut(chunk,1100))
                 end
             end
         end
@@ -349,7 +354,7 @@ local function sources(ctx)
         local direct=ctx.direct
         local count,last=0,nil
         for i,r in ipairs(list) do
-            if r.label:find("^Стр%.") then
+            if r.label:find(tr("^Стр%.","^Page ")) then
                 if r.text:find(direct.text,1,true) then return list end
                 count,last=count+1,i
             end

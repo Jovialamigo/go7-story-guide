@@ -72,7 +72,7 @@ package.loaded.go7story_api={request=function()error("network forbidden")end}
 package.loaded.go7story_wifi={start=function()error("Wi-Fi forbidden")end}
 local pref,model,underlines,strict
 G_reader_settings={}
-function G_reader_settings:readSetting(k)if k=="go7story_strict_spoilers" then return strict end;if k=="go7story_underline" then return underlines end;if k=="go7story_model" then return model end;assert(k=="go7story_recap_depth");return pref end
+function G_reader_settings:readSetting(k)if k=="language" then return "ru" end;if k=="go7story_strict_spoilers" then return strict end;if k=="go7story_underline" then return underlines end;if k=="go7story_model" then return model end;assert(k=="go7story_recap_depth");return pref end
 function G_reader_settings:saveSetting(k,v)
     if k=="go7story_strict_spoilers" then assert(type(v)=="boolean");strict=v;return end
     if k=="go7story_underline" then assert(type(v)=="boolean");underlines=v;return end

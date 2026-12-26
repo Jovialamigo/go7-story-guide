@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- Search the already visible guide. Use the index for candidates only:
 -- relevance and co-occurrence are checked again on the final EPUB text.
 local index=require("go7story_mentions")
@@ -113,7 +114,7 @@ function M.find(ctx,g,view,doc,focus,ranker)
             -- can beat a bare co-occurrence, even if the latter is newer.
             local extra=math.min(keywords(text,key),20)
             local score=count*100+extra*3+size(direct)*5+3*page/ctx.page
-            ranked[#ranked+1]={n=h.n,score=score,text=text,label="Стр. "..page..(extended and " · с контекстом" or "")}
+            ranked[#ranked+1]={n=h.n,score=score,text=text,label=tr("Стр. ","Page ")..page..(extended and tr(" · с контекстом"," · with context") or "")}
         end
     end
     table.sort(ranked,function(a,b)

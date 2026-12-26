@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- Navigation lives on the same document snapshot as the parent screen.
 local UI=require("ui/uimanager")
 local core=require("go7story_core")
@@ -28,7 +29,7 @@ local function menu(panel,title,rows,render,selectRow,page)
     for i=(page-1)*per+1,math.min(page*per,#rows) do
         local row=rows[i]
         local label=render(row)
-        buttons[#buttons+1]={{text=label or "Фрагмент недоступен",enabled=label~=nil,callback=function()
+        buttons[#buttons+1]={{text=label or tr("Фрагмент недоступен","Passage unavailable"),enabled=label~=nil,callback=function()
             if label and close() then selectRow(row) end
         end}}
     end
@@ -46,7 +47,7 @@ local function menu(panel,title,rows,render,selectRow,page)
             {text="⇥",enabled=page<count,callback=function()turn(count)end},
         }
     end
-    buttons[#buttons+1]={{text="Назад",callback=close}}
+    buttons[#buttons+1]={{text=tr("Назад","Back"),callback=close}}
     dialog=require("ui/widget/buttondialog"):new{title=title,buttons=buttons,dismissable=true}
     panel.owner:track(dialog)
 end
@@ -62,21 +63,21 @@ function M.choose(panel,results)
         end
     end
     if #results==1 then return show(results[1]) end
-    menu(panel,"Справочник · выберите запись",results,function(r)return r.label end,show,1)
+    menu(panel,tr("Справочник · выберите запись","Story Guide · Choose an entry"),results,function(r)return r.label end,show,1)
 end
 
 function M.details(panel,person)
     local reading=require("go7story_reading")
-    menu(panel,person.name,{"Связи и источники","Мои выделения"},function(r)return r end,function(row)
+    menu(panel,person.name,{tr("Связи и источники","Relationships and sources"),tr("Мои выделения","My highlights")},function(r)return r end,function(row)
         local limit=current(panel)
-        if not limit then return note("Откройте справочник заново.") end
+        if not limit then return note(tr("Откройте справочник заново.","Reopen the guide.")) end
         local text
-        if row=="Мои выделения" then
+        if row==tr("Мои выделения","My highlights") then
             text=table.concat(reading.notes(panel.owner.ui,panel.view,person,limit),"\n\n")
-            if text=="" then return note("В прочитанных выделениях имя не найдено.") end
+            if text=="" then return note(tr("В прочитанных выделениях имя не найдено.","No matching highlights before this page.")) end
         else
             text=reading.relationships(panel.view,person,panel.doc,limit)
-            if text=="" then return note("Пока нет подтверждённых связей.") end
+            if text=="" then return note(tr("Пока нет подтверждённых связей.","No confirmed relationships yet.")) end
         end
         panel.owner:track(require("ui/widget/textviewer"):new{title=row.." · "..person.name,text=text})
     end,1)
@@ -84,17 +85,17 @@ end
 
 function M.open(panel,item)
     local limit=current(panel)
-    if not limit then return note("Позиция изменилась. Откройте справочник заново.") end
+    if not limit then return note(tr("Позиция изменилась. Откройте справочник заново.","Reading position changed. Reopen the guide.")) end
     local g,doc=panel.guide,panel.doc
     local hits=mentions.list(g,panel.view,doc,limit,item)
-    if #hits==0 then return note("До этой страницы нет однозначных упоминаний.") end
+    if #hits==0 then return note(tr("До этой страницы нет однозначных упоминаний.","No unambiguous mentions before this page.")) end
     local results=require("go7story_results"):new{
         owner=panel.owner,doc=doc,guide=g,limit=limit,blocked=panel.view.blocked,hits=hits,subject=item.name,
         valid=function() return current(panel)==limit end,
     }
     if #results.groups==0 then
         results:clearLayout()
-        return note("До этой страницы нет проверенных фрагментов.")
+        return note(tr("До этой страницы нет проверенных фрагментов.","No verified passages before this page."))
     end
     panel.owner:track(results)
 end

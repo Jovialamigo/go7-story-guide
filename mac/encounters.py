@@ -149,6 +149,7 @@ def publish(book,package,records=(),manual=(),roles=False):
             _,m,k=checks[idx-1]
             if m[k][1]:raise ValueError('В ранней карточке есть будущее имя')
             del m[k]
+    first_label='First mention' if package.get('language')=='en' else 'Первое упоминание'
     result=[]
     cards={}
     sections={}
@@ -173,7 +174,7 @@ def publish(book,package,records=(),manual=(),roles=False):
             else:
                 card=cards[pid].copy()
             if 'identity' in m:
-                if card['role'] in ('Первое упоминание',card.get('identity')):
+                if card['role'] in (first_label,card.get('identity')):
                     card['role']=m['identity'][0]
                 card['identity']=m['identity'][0]
             if 'event' in m:
@@ -182,7 +183,7 @@ def publish(book,package,records=(),manual=(),roles=False):
                 card['current']=m['event'][0]
                 sections[pid]=step['section']
             if 'name' in m:
-                card['role']=card.get('identity') or 'Первое упоминание'
+                card['role']=card.get('identity') or first_label
             cards[pid]=card
             step['changes'].append(card)
         if step['changes']:

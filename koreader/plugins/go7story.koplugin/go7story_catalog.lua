@@ -1,13 +1,14 @@
+local tr=require("go7story_i18n").text
 -- Only compact, spoiler-free metadata survives a library scan.
 local M={}
 local labels={
-    {"characters","Персонажи"}, {"identity","Кто это"},
-    {"early_cards","Ранние карточки"}, {"incremental_history","История внутри эпизода"},
-    {"strict_spoilers","Метки знакомства с персонажами"}, {"mentions","Индекс упоминаний"},
-    {"mention_context","Контекст упоминаний"}, {"recaps","Пересказы эпизодов"},
-    {"relationships","Связи персонажей"}, {"world","Мир книги"},
-    {"world_introductions","Метки знакомства с миром книги"},
-    {"plot_links","Связи сюжетных линий"}, {"story_context","Мотивы и события"},
+    {"characters",tr("Персонажи","Characters")}, {"identity",tr("Кто это","Who they are")},
+    {"early_cards",tr("Ранние карточки","Early character cards")}, {"incremental_history",tr("История внутри эпизода","Updates within episodes")},
+    {"strict_spoilers",tr("Метки знакомства с персонажами","Character introductions")}, {"mentions",tr("Индекс упоминаний","Mention index")},
+    {"mention_context",tr("Контекст упоминаний","Mention context")}, {"recaps",tr("Пересказы эпизодов","Episode recaps")},
+    {"relationships",tr("Связи персонажей","Character relationships")}, {"world",tr("Мир книги","Book world")},
+    {"world_introductions",tr("Метки знакомства с миром книги","World introductions")},
+    {"plot_links",tr("Связи сюжетных линий","Storyline connections")}, {"story_context",tr("Мотивы и события","Motives and events")},
 }
 local function detect(g)
     local features,seen,who={},{},{}
@@ -69,55 +70,55 @@ function M.describe(g)
     local function need(k,label)
         if not f[k] then issues[#issues+1]=label end
     end
-    need("recaps","пересказы эпизодов")
+    need("recaps",tr("пересказы эпизодов","episode recaps"))
     if f.characters then
-        need("identity","описания «Кто это»")
-        need("strict_spoilers","метки знакомства с персонажами")
-        need("early_cards","ранние карточки")
-        need("incremental_history","обновления истории внутри эпизода")
+        need("identity",tr("описания «Кто это»","character introductions"))
+        need("strict_spoilers",tr("метки знакомства с персонажами","spoiler boundaries for characters"))
+        need("early_cards",tr("ранние карточки","early character cards"))
+        need("incremental_history",tr("обновления истории внутри эпизода","updates within episodes"))
     end
     local index=not f.mentions or not f.mention_context
     local missingWorld=f.world and not f.world_introductions
-    local status,priority="Актуален",6
-    if #issues>0 then status,priority="Обновить разметку",2
-    elseif index then status,priority="Обновить индекс",3
-    elseif mismatch then status,priority="Проверить метаданные",4
-    elseif missingWorld then status,priority="Можно дополнить",5 end
-    local lines={status,"Генератор · "..(version or "версия не указана")}
+    local status,priority=tr("Актуален","Up to date"),6
+    if #issues>0 then status,priority=tr("Обновить разметку","Update guide"),2
+    elseif index then status,priority=tr("Обновить индекс","Update index"),3
+    elseif mismatch then status,priority=tr("Проверить метаданные","Check metadata"),4
+    elseif missingWorld then status,priority=tr("Можно дополнить","Can be expanded"),5 end
+    local lines={status,tr("Генератор · ","Generator · ")..(version or tr("версия не указана","version unknown"))}
     if #issues>0 then
-        lines[#lines+1]="\nЧего не хватает\n• "..table.concat(issues,"\n• ")
-        lines[#lines+1]="На Mac повторно экспортируйте рабочий guide.json. Если в нём нет нужных сведений, дополните разметку по EPUB."
+        lines[#lines+1]=tr("\nЧего не хватает\n• ","\nMissing\n• ")..table.concat(issues,"\n• ")
+        lines[#lines+1]=tr("На Mac повторно экспортируйте рабочий guide.json. Если в нём нет нужных сведений, дополните разметку по EPUB.","Export the working guide.json again on your Mac. If information is missing, update the guide from the EPUB.")
     end
     if index then
-        lines[#lines+1]="\n"..(f.mentions and "Нет индекса контекста." or "Нет индекса упоминаний.")..
-            " На Mac выберите «Добавить индекс» для этого EPUB и .go7.json. ИИ не нужен."
+        lines[#lines+1]="\n"..(f.mentions and tr("Нет индекса контекста.","No context index.") or tr("Нет индекса упоминаний.","No mention index."))..
+            tr(" На Mac выберите «Добавить индекс» для этого EPUB и .go7.json. ИИ не нужен."," On Mac, use Add index with this EPUB and .go7.json. No AI required.")
     end
     if missingWorld then
-        lines[#lines+1]="\nМир книги. Для части записей нет меток знакомства. В строгом режиме действуют запасные правила. На Mac можно добавить проверенные метки через go7 index --introductions."
+        lines[#lines+1]=tr("\nМир книги. Для части записей нет меток знакомства. В строгом режиме действуют запасные правила. На Mac можно добавить проверенные метки через go7 index --introductions.","\nSome world entries lack an introduction marker. Strict mode uses fallback rules. Add verified markers on Mac with go7 index --introductions.")
     elseif not f.world then
-        lines[#lines+1]="\nПри желании включите на Mac «Мир книги и связи сюжетных линий» при сборке."
+        lines[#lines+1]=tr("\nПри желании включите на Mac «Мир книги и связи сюжетных линий» при сборке.","\nTo include the book world, enable World and storyline connections on Mac.")
     end
     if not f.story_context then
-        lines[#lines+1]="\nНет отдельной разметки мотивов и причин событий. Её можно добавить на Mac для пересказов."
+        lines[#lines+1]=tr("\nНет отдельной разметки мотивов и причин событий. Её можно добавить на Mac для пересказов.","\nNo separate motives or causes. Add them on Mac to improve recaps.")
     end
     if mismatch then
-        lines[#lines+1]="\nМетаданные неполны или расходятся с файлом. Обновите их на Mac командой go7 metadata."
+        lines[#lines+1]=tr("\nМетаданные неполны или расходятся с файлом. Обновите их на Mac командой go7 metadata.","\nMetadata is incomplete or inconsistent. Run go7 metadata on Mac.")
     elseif not version then
-        lines[#lines+1]="\nВозможности определены по содержимому файла."
+        lines[#lines+1]=tr("\nВозможности определены по содержимому файла.","\nFeatures inferred from the file contents.")
     end
     for _,entry in ipairs(labels) do
         if f[entry[1]] then available[#available+1]=entry[2] end
     end
-    if #available>0 then lines[#lines+1]="\nДоступно\n• "..table.concat(available,"\n• ") end
+    if #available>0 then lines[#lines+1]=tr("\nДоступно\n• ","\nAvailable\n• ")..table.concat(available,"\n• ") end
     return {sha=g.sha256,version=version,status=status,features=f,detail=table.concat(lines,"\n"),
             priority=priority}
 end
 
 local errors={
-    newer={"Обновить плагин","Формат справочника новее поддерживаемого. Сначала обновите Story Guide в KOReader."},
-    size={"Слишком большой файл","Размер превышает 16 МиБ. Сократите диапазон при экспорте на Mac."},
-    missing={"Не удалось прочитать","Проверьте доступ к файлу и откройте список заново."},
-    format={"Проверить файл","Структура файла повреждена или не поддерживается. Скопируйте исправный .go7.json с Mac."},
+    newer={tr("Обновить плагин","Update plugin"),tr("Формат справочника новее поддерживаемого. Сначала обновите Story Guide в KOReader.","This guide uses a newer format. Update Story Guide in KOReader.")},
+    size={tr("Слишком большой файл","File too large"),tr("Размер превышает 16 МиБ. Сократите диапазон при экспорте на Mac.","The guide exceeds 16 MiB. Export a shorter range on Mac.")},
+    missing={tr("Не удалось прочитать","Cannot read file"),tr("Проверьте доступ к файлу и откройте список заново.","Check file permissions and reopen the list.")},
+    format={tr("Проверить файл","Check file"),tr("Структура файла повреждена или не поддерживается. Скопируйте исправный .go7.json с Mac.","Damaged or unsupported file. Copy a valid .go7.json from your Mac.")},
 }
 function M.inspect(dir,name)
     local ok,row,why=pcall(require("go7story_core").inspect,dir.."/"..name)
@@ -148,8 +149,8 @@ function M.sort(rows)
     end
     for _,row in ipairs(rows) do
         if row.sha and counts[row.sha]>1 then
-            row.priority,row.status=1,"Дубликат издания"
-            row.detail="Для одного EPUB найдено несколько файлов. Оставьте в storyguides одну подходящую версию.\n\n"..row.detail
+            row.priority,row.status=1,tr("Дубликат издания","Duplicate edition")
+            row.detail=tr("Для одного EPUB найдено несколько файлов. Оставьте в storyguides одну подходящую версию.\n\n","Multiple guides found for the same EPUB. Keep one copy in storyguides.\n\n")..row.detail
         end
     end
     table.sort(rows,function(a,b)

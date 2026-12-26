@@ -16,6 +16,7 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>local.go7.storyguide</string>
 <key>CFBundleDisplayName</key><string>Story Guide</string>
 <key>CFBundleIconFile</key><string>StoryGuide.icns</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
 <key>CFBundleName</key><string>Story Guide</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>13</string>
@@ -28,7 +29,7 @@ python3 -B - "$contents/Resources" <<'PY'
 import sys,shutil
 from pathlib import Path
 out=Path(sys.argv[1])
-for path in [Path('go7'),Path('MAC.md'),Path('LICENSE'),*Path('mac').rglob('*')]:
+for path in [Path('go7'),Path('MAC.md'),Path('MAC.en.md'),Path('LICENSE'),*Path('mac').rglob('*')]:
     if not path.is_file() or (path.parts[0]=='mac' and path.suffix not in {'.py','.lua'}):continue
     dest=out/path
     dest.parent.mkdir(parents=True,exist_ok=True)
@@ -40,7 +41,7 @@ swiftc -parse-as-library -swift-version 5 -target "$(uname -m)-apple-macosx14.0"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 if [ -e "$dest/Story Guide.app" ]; then
-    echo "Выбери другую папку сборки. В $dest уже есть Story Guide.app." >&2
+    echo "Story Guide.app already exists in $dest. Choose a new directory." >&2
     exit 1
 fi
 ditto "$app" "$dest/Story Guide.app"

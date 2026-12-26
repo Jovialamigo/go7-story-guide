@@ -1,5 +1,6 @@
 """Validate changing relationships in the current window. Keep quotes on the Mac."""
 import re
+import guide_language
 from story_ru import literal, TYPES
 
 DYNAMIC={'friend_of','partner_of'}
@@ -103,7 +104,7 @@ def publish(book,spec,steps):
         step=by_xp.get(book.blocks[at+1].xp)
         if not step or pos>at or e['a']==e['b'] or e['kind'] not in TYPES:continue
         if not {e['a'],e['b']}<=set(step['order']):continue
-        forward,reverse=TYPES[e['kind']]
+        forward,reverse=guide_language.relation(e['kind'],spec.get('guide',{}).get('language','ru'))
         step.setdefault('relations',[]).append(dict(a=e['a'],b=e['b'],kind=e['kind'],
             forward=forward,reverse=reverse,closed=e['closed'],xp=book.blocks[pos].xp,
             stop=book.blocks[pos+1].xp))

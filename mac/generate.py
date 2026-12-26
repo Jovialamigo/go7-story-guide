@@ -53,6 +53,8 @@ def auto(book,path):
         yield scene['through'],'*','',Excerpt(scene['excerpt'])
 
 def build(book,rows):
+    from guide_language import relation
+    language=getattr(book,'guide_language','ru')
     events=sorted(rows,key=lambda x:book.index[x[0]])
     spots=[]; indices=[]; summaries=[]; people={}; ties=[]
     for key,who,what,text in events:
@@ -75,6 +77,9 @@ def build(book,rows):
             if a not in people or b not in people: raise ValueError('Связь до появления персонажа')
             tie=dict(a=a,b=b,label=text,quotes=[at])
             if what.startswith('@'):
+                if language=='en':
+                    text=' / '.join(relation(what[1:],language))
+                    tie['label']=text
                 forward,reverse=text.split(' / ')
                 if a==b or not forward or not reverse: raise ValueError('Неверная связь')
                 tie.update(type=what[1:],forward=forward,reverse=reverse)
@@ -94,7 +99,7 @@ def build(book,rows):
                 person['name']=name
                 person['names'].append(dict(text=name,at=at,preferred=True))
             if text: person['lines'].append(line)
-    guide=dict(text_id=book.id,language='ru',spots=spots,entities=list(people.values()),ties=ties,summaries=summaries)
+    guide=dict(text_id=book.id,language=language,spots=spots,entities=list(people.values()),ties=ties,summaries=summaries)
     if not spots or len(spots)!=len(set(spots)): raise ValueError('Не удалось однозначно определить границы')
     from card_memory import annotate
     annotate(book,guide,indices)

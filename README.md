@@ -1,84 +1,83 @@
-# Story Guide для KOReader
+# Story Guide for KOReader
 
-Забыли, кто такой персонаж и где он уже встречался? Выделите имя в EPUB и нажмите **Справочник**. После перерыва откройте **На чём я остановился?**, чтобы вспомнить последний завершённый эпизод.
+**English** · [Русский](README.ru.md)
 
-Карточки, упоминания, связи и пересказы эпизодов открываются по мере чтения и **работают офлайн**. Для этого нужны плагин и файл `.go7.json` для вашего EPUB. Если справочник уже есть, переходите к [установке на ридер](#установка-на-ридер).
+Who is this character, and where have you seen them before? Select a name in an EPUB and tap **Story Guide**. Coming back after a break? Open **Where did I leave off?** to catch up on the last completed episode.
 
-## Что скачать
+Character cards, relationships, mentions and episode recaps **work offline**. They unfold as you read. All you need on the reader is the plugin and one `.go7.json` guide for your EPUB.
 
-| Задача | Скачать ZIP | Куда распаковать |
-|---|---|---|
-| Открывать справочники на ридере | [Плагин KOReader](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-KOReader.zip) | В `koreader/plugins/` на ридере |
-| Создать справочник в приложении | [Story Guide для Mac](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-Mac-arm64.zip) | В «Программы» на Mac с Apple Silicon и macOS 14+ |
-| Создать справочник через Codex | [Навык Codex](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-Skill.zip) | В `~/.codex/skills/` на Mac, затем откройте новый чат |
+## Get started
 
-[Последний релиз и контрольные суммы](https://github.com/Jovialamigo/go7-story-guide/releases/latest) · [Что изменилось в 1.6.1](https://github.com/Jovialamigo/go7-story-guide/releases/tag/v1.6.1)
+**English support is on `main`.** The [published 1.6.1 packages](https://github.com/Jovialamigo/go7-story-guide/releases/tag/v1.6.1) still use the Russian interface. To try the bilingual version now, choose the path that fits your setup.
 
-## Как выглядит справочник
+- **I already have a guide.** [Download the source ZIP](https://github.com/Jovialamigo/go7-story-guide/archive/refs/heads/main.zip), extract it and [install the plugin](#install-on-your-reader). You can copy the plugin folder directly.
+- **I need a guide.** Use the [Mac app, Codex skill or command line](MAC.en.md) with the exact EPUB you read. Planning runs locally. Generating new material sends the selected text to the model you choose.
 
-| Карточка персонажа | Упоминания в тексте | Настройки |
-|:---:|:---:|:---:|
-| [![Карточка Элейн с последними событиями и кнопкой истории](docs/screenshots/character.png)](docs/screenshots/character.png) | [![Список упоминаний Веры с номерами страниц и отрывками](docs/screenshots/mentions-demo.png)](docs/screenshots/mentions-demo.png) | [![Выбор модели, глубины пересказа и защиты от спойлеров](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
-
-Карточка и настройки сняты на BOOX Go 7. В центре — демонстрация списка упоминаний на вымышленном тексте. Нажмите на изображение, чтобы увеличить.
+KOReader controls the language of menus and new AI answers. The Mac app follows macOS. Both use Russian for a Russian interface and English otherwise. **Guide language** is a separate choice. You can read an English book with Russian cards or a Russian book with English cards. Switching the interface leaves existing guides in their original language.
 
 <details>
-<summary>Показать связи персонажа и пересказ на BOOX · спойлеры к «Мёртвой зоне», глава 14</summary>
+<summary>Download version 1.6.1 with the Russian interface</summary>
 
-| Связи персонажа | На чём я остановился? |
-|:---:|:---:|
-| [![Полная карточка персонажа со списком связей](docs/screenshots/relationships.png)](docs/screenshots/relationships.png) | [![Пересказ эпизода и кнопки уточнения и просмотра истории](docs/screenshots/recap.png)](docs/screenshots/recap.png) |
+| Package | Install in |
+|---|---|
+| [KOReader plugin](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-KOReader.zip) | `koreader/plugins/` |
+| [Mac app](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-Mac-arm64.zip) | Applications on Apple Silicon, macOS 14 or later |
+| [Codex skill](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-Skill.zip) | `~/.codex/skills/`, then start a new chat |
+
+[Release notes and checksums](https://github.com/Jovialamigo/go7-story-guide/releases/latest)
 
 </details>
 
-## Как создать справочник
+## A look inside
 
-Выберите **один** вариант на Mac. В приложение и навык уже входит генератор. Для обоих нужны Python 3.9+ и LuaJIT (`brew install luajit`). Приложение подписано локально без нотариального заверения Apple.
+| Character card | Mentions | Settings |
+|:---:|:---:|:---:|
+| [![Elaine’s card and recent events](docs/screenshots/character.png)](docs/screenshots/character.png) | [![Mentions with excerpts and page numbers](docs/screenshots/mentions-demo.png)](docs/screenshots/mentions-demo.png) | [![Model, recap and spoiler settings](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
 
-Используйте **тот же EPUB**, который открываете на ридере. План строится локально. При разметке фрагменты книги передаются выбранной модели. Для Codex нужен вход в Codex CLI и доступ к модели. Запросы к DeepSeek Flash оплачиваются отдельно.
+These images show the Russian interface. The card and settings are from a BOOX Go 7. The middle image is a demonstration with fictional text.
 
-- **В приложении** нажмите **Выбрать EPUB…**, проверьте границы повествования в **Разделы…** и выберите модель. Для карточек мест, организаций и предметов включите **Мир книги и связи сюжетных линий**. Нажмите **Создать справочник**, затем **Показать в Finder**.
-- **В Codex** укажите путь к локальному EPUB и попросите «$go7-story-guide Покажи план обработки книги без отправки текста модели». После проверки плана укажите модель и попросите собрать справочник.
+<details>
+<summary>Relationships and recap on BOOX · spoilers for chapter 14 of The Dead Zone</summary>
 
-Ищите результат в папке `output/koreader/storyguides/` рядом с исходным EPUB на Mac. На ридер нужен только файл с окончанием `.go7.json`. [Подробная инструкция для Mac](MAC.md).
+| Relationships | Where did I leave off? |
+|:---:|:---:|
+| [![Character relationships](docs/screenshots/relationships.png)](docs/screenshots/relationships.png) | [![Episode recap with history and AI options](docs/screenshots/recap.png)](docs/screenshots/recap.png) |
 
-## Установка на ридер
+</details>
 
-1. Полностью закройте KOReader. Скопируйте распакованную папку `go7story.koplugin` в папку плагинов. При обновлении замените её целиком. При переходе с 1.6 на 1.6.1 пересобирать справочники и вводить ключи заново не нужно.
-2. В каталоге данных KOReader создайте папку `storyguides` и скопируйте туда `.go7.json`. Сам EPUB может лежать где угодно.
-3. Откройте EPUB и выберите **Инструменты → Справочник книги**. Если заменили справочник во время чтения, закройте книгу и откройте её снова.
+## Install on your reader
 
-**Пример для BOOX Go 7** · проверено со Story Guide 1.6.1
+1. Quit KOReader. Copy the entire `go7story.koplugin` folder from `koreader/plugins/` into your reader’s KOReader plugins folder. Replace the old folder when upgrading.
+2. Create `storyguides` in KOReader’s data folder. Copy your `.go7.json` file there. Keep **one guide per EPUB edition** on the reader. The EPUB itself can live anywhere.
+3. Open the EPUB and choose **Tools → Story Guide**. If you replace the guide while reading, close and reopen the book.
+
+Example layout on BOOX Go 7
 
 ```text
 /sdcard/koreader/
 ├── plugins/go7story.koplugin/main.lua
-└── storyguides/Две станции.go7.json
+└── storyguides/Two Stations.go7.json
 ```
 
-**Если справочник не найден**, откройте **Настройки → Story Guide → Справочники**. Проверьте расширение файла и дубликаты. Плагин определяет издание по содержимому EPUB. Переименование допустимо. После конвертации или перепаковки подготовьте справочник для нового файла.
+**Guide missing?** Check **Settings → Story Guide** for duplicates and verify the file extension. Story Guide matches the EPUB by content. Renaming is fine. Converting or repacking a book can change its identity.
 
-## Во время чтения
+## While reading
 
-- **Кто это?** Включите **Настройки → Story Guide → Подчёркивать имена**. Касание подчёркнутого имени откроет короткую справку. Нажмите **Вся карточка**, чтобы посмотреть историю и связи.
-- **Где это было?** Откройте **Упоминания** в карточке. Для этого в справочнике нужен [индекс упоминаний](MAC.md#добавить-упоминания-без-повторной-разметки). Просмотр отрывка сохраняет позицию. Кнопка **Открыть в книге** меняет её, что важно при автосинхронизации.
-- **На чём я остановился?** Откройте этот пункт в инструментах KOReader. После завершения первого эпизода здесь появится пересказ. Кнопка **Все события** открывает историю эпизодов.
-- **Защита от спойлеров** по умолчанию обычная. Строгий режим в настройках Story Guide откладывает появление карточек до содержательного знакомства. При возврате назад поздние сведения снова скрываются. Разметка может ошибаться. Сам файл JSON содержит сведения до конца обработанного текста.
+- **Who is this?** Enable **Underline names** in Story Guide settings. Tap a name for a short introduction, then **Full card** for history and relationships.
+- **Where did that happen?** Open **Mentions** on a card with an [index](MAC.en.md#update-an-existing-guide). Previewing an excerpt keeps your place. **Open in book** moves your reading position and may trigger progress sync.
+- **What did I miss?** After the first complete episode, **Where did I leave off?** shows a recap. Use **All events** to browse earlier episodes.
+- **Avoiding spoilers?** Choose **Strict** under **Spoiler protection** to delay cards until a meaningful introduction. Going back hides later information again. The guide file itself covers the entire processed text. Mistakes in the underlying annotations can still reveal details early.
 
-## Вопросы и уточнение пересказа на Android
+## Optional AI on Android
 
-В меню **Настройки → Story Guide** выберите провайдера и модель, затем добавьте **Ключ API**. DeepSeek поддерживает только Flash. В списках OpenAI и Claude можно указать собственный ID модели. Модель на ридере можно менять независимо от модели на Mac.
+In **Settings → Story Guide**, select a provider and model and enter your API key. Choose DeepSeek Flash, OpenAI or Claude. OpenAI and Claude also accept custom model IDs. The model on your reader is independent of the one that built the guide.
 
-**Отправить** в окне вопроса и **Напомнить точнее с ИИ** в пересказе могут запустить платный запрос без дополнительного подтверждения. Плагин подбирает доступные факты и отрывки до начала текущей страницы. В запрос также входит заданный вопрос. Проверить подборку можно в **Источниках**. Модель может ошибаться или раскрыть лишние детали.
+**Send** and **Recap with AI** can start a paid request immediately. The provider receives your question when applicable, facts available at your position and selected passages from before the current page. Check **Sources** to see the material used. Models can make mistakes or reveal spoilers.
 
-При совпадении позиции, параметров и материалов сохранённый ответ открывается без сети и повторной оплаты. В закрытой папке KOReader на Android хранятся до 16 ответов и 16 пересказов. Ключи хранятся без шифрования и доступны другим плагинам KOReader.
+Matching cached answers open offline. KOReader stores up to 16 answers and 16 recaps in its private Android folder. API keys are stored unencrypted and other KOReader plugins can read them. Connect manually or use [GO7 Cover Sync](https://github.com/Jovialamigo/go7-cover-sync) for temporary Wi-Fi.
 
-Wi-Fi можно включить вручную или настроить [GO7 Cover Sync](https://github.com/Jovialamigo/go7-cover-sync) для временного подключения.
+## Documentation and credits
 
-## Документация и лицензия
+[Mac setup and commands](MAC.en.md) · [Technical notes in Russian](docs/TECHNICAL.md) · [Release history](https://github.com/Jovialamigo/go7-story-guide/releases) · [Project on GitHub](https://github.com/Jovialamigo/go7-story-guide)
 
-- [Техническое руководство](docs/TECHNICAL.md) — диагностика, границы прочитанного, источники для ИИ, кеш, сборка и тесты.
-- [Генератор на Mac](MAC.md) — модели, разметка, повторный экспорт и стоимость.
-- [История релизов](https://github.com/Jovialamigo/go7-story-guide/releases) · [Репозиторий с иллюстрациями и документацией](https://github.com/Jovialamigo/go7-story-guide)
-
-В генераторе используется модуль Story Guide из [KOAssistant](https://github.com/zeeyado/koassistant.koplugin/tree/b9ff61267e47c905a02c14bc1a53239b558976ff). [Лицензия GPLv3](LICENSE). У dkjson собственное лицензионное уведомление внутри файла.
+The generator uses the Story Guide module from [KOAssistant](https://github.com/zeeyado/koassistant.koplugin/tree/b9ff61267e47c905a02c14bc1a53239b558976ff). See the [GPLv3 license](LICENSE). The bundled dkjson file carries its own license notice.

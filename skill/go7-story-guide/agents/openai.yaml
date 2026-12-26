@@ -1,4 +1,4 @@
 interface:
   display_name: "Story Guide"
-  short_description: "Справочники EPUB для KOReader и сравнение моделей"
-  default_prompt: "Используй $go7-story-guide, чтобы проверить план разметки EPUB и предложить модель для сборки без спойлеров."
+  short_description: "English and Russian EPUB guides for KOReader"
+  default_prompt: "Use $go7-story-guide to plan a spoiler-aware EPUB guide in my language. Check the sections locally before contacting a model."

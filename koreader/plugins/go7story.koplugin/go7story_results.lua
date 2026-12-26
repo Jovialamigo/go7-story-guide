@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- One row per book page. Keep the underlying card (including world cards)
 -- open, and never navigate the reader just to inspect a passage.
 local Panel=require("go7story_screen")
@@ -80,7 +81,7 @@ function Results:check()
     if self.closed then return false end
     if self.valid() then return true end
     self.owner:dismiss()
-    note("Позиция изменилась. Откройте справочник заново.")
+    note(tr("Позиция изменилась. Откройте справочник заново.","Reading position changed. Reopen the guide."))
     return false
 end
 
@@ -142,7 +143,7 @@ function Results:preview(group,index)
         if row and row.page==group.page then return row end
     end
     local row=read()
-    if not row then return note("Не удалось проверить место в книге.") end
+    if not row then return note(tr("Не удалось проверить место в книге.","Could not verify this passage.")) end
     local center,focus=marked(row.text,hit.term)
     local before=self:neighbor(row,hit.n-1)
     local after=self:neighbor(row,hit.n+1)
@@ -162,7 +163,7 @@ function Results:preview(group,index)
         if not active() then return end
         local verified=read()
         if not verified or verified.xp~=row.xp or not self.owner.ui.link then
-            return note("Не удалось проверить место в книге.")
+            return note(tr("Не удалось проверить место в книге.","Could not verify this passage."))
         end
         self.owner:dismiss()
         self.owner.ui.link:onGotoLink({xpointer=row.xp,marker_xpointer=row.xp},false,false)
@@ -172,15 +173,15 @@ function Results:preview(group,index)
     if n>1 then
         buttons[1]={
             {text="←",enabled=index>1,callback=function() step(-1) end},
-            {text="Фрагмент "..index.." из "..n,enabled=false},
+            {text=tr("Фрагмент ","Passage ")..index..tr(" из "," of ")..n,enabled=false},
             {text="→",enabled=index<n,callback=function() step(1) end},
         }
     end
     buttons[#buttons+1]={
-        {text="К списку",callback=function() UI:close(dialog) end},
-        {text="Открыть в книге",callback=jump},
+        {text=tr("К списку","Back to list"),callback=function() UI:close(dialog) end},
+        {text=tr("Открыть в книге","Open in book"),callback=jump},
     }
-    dialog=Viewer:new{title="Стр. "..row.page.."  ·  "..self.subject,show_menu=false,force_txt=true,
+    dialog=Viewer:new{title=tr("Стр. ","Page ")..row.page.."  ·  "..self.subject,show_menu=false,force_txt=true,
         text=(Box.PTF_HEADER or "")..prefix..center..suffix,buttons_table=buttons}
     self.owner:track(dialog)
     -- Scroll the read-only preview by visual line, without drawing a text
@@ -202,9 +203,9 @@ function Results:build()
     self:clearLayout()
     local w,bottom=self.width,self.height-56
     self:text("←",20,0,33,57,26,true)
-    self:text("Упоминания",60,0,w-268,57,20,true)
+    self:text(tr("Упоминания","Mentions"),60,0,w-268,57,20,true)
     self:hit(0,0,w-201,58,function() self:onBack() end)
-    self:text(self.oldest and "Сначала ранние ↑" or "Сначала новые ↓",w-211,0,189,57,17,true,"right")
+    self:text(self.oldest and tr("Сначала ранние ↑","Oldest first ↑") or tr("Сначала новые ↓","Newest first ↓"),w-211,0,189,57,17,true,"right")
     self:hit(w-201,0,201,58,function()
         if self:check() then
             self.oldest=not self.oldest
@@ -220,10 +221,10 @@ function Results:build()
     for i,group in ipairs(self.groups) do
         local y=118+(i-1)*height
         if i>1 then self:line(y) end
-        self:text("стр.",16,y+14,69,23,16,false,"center")
+        self:text(tr("стр.","p."),16,y+14,69,23,16,false,"center")
         self:text(tostring(group.page),12,y+36,77,34,24,true,"center")
         local count=#group.items
-        if count>1 then self:text("ещё "..(count-1),8,y+73,85,27,15,true,"center") end
+        if count>1 then self:text(tr("ещё ","more ")..(count-1),8,y+73,85,27,15,true,"center") end
         local text=self:snippet(group,math.min(225,math.floor((w-142)/11)*4))
         self:paragraph(text,98,y+14,w-148,height-24,19)
         self:icon("chevron.right",w-29,y+height/2,22)
@@ -232,7 +233,7 @@ function Results:build()
     end
     local first=self.starts[self.page]
     local range=shown==1 and tostring(first) or first.."–"..(first+shown-1)
-    local label=shown==1 and "Фрагмент " or "Фрагменты "
-    self:navigation(bottom,self.page,self.skipped and "Упоминания" or label..range.." из "..#self.hits)
+    local label=shown==1 and tr("Фрагмент ","Passage ") or tr("Фрагменты ","Passages ")
+    self:navigation(bottom,self.page,self.skipped and tr("Упоминания","Mentions") or label..range..tr(" из "," of ")..#self.hits)
 end
 return Results

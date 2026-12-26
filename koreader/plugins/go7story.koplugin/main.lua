@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 local Container=require("ui/widget/container/widgetcontainer")
 local UI=require("ui/uimanager")
 local Dispatcher=require("dispatcher")
@@ -10,15 +11,15 @@ local core=require("go7story_core")
 local Ask=require("go7story_ask")
 local Settings=require("go7story_settings")
 local Guide=Container:extend{name="go7story"}
-local title="Справочник книги"
+local title=tr("Справочник книги","Story Guide")
 local resumeTitle=require("go7story_resume").title
 local messages={
-    edition="Файл справочника относится к другому изданию EPUB.",
-    anchor="Не удалось проверить позиции в этой вёрстке EPUB. Справочник скрыт.",
-    format="Справочник повреждён или создан другой версией программы.",
-    size="Пустой или слишком большой справочник.",
-    missing="Скопируйте JSON для этого EPUB в папку koreader/storyguides.",
-    duplicate="Для этого издания найдено несколько справочников. Оставьте один файл .go7.json в папке koreader/storyguides.",
+    edition=tr("Файл справочника относится к другому изданию EPUB.","This guide belongs to another EPUB edition."),
+    anchor=tr("Не удалось проверить позиции в этой вёрстке EPUB. Справочник скрыт.","Cannot verify positions in this EPUB layout. Guide hidden."),
+    format=tr("Справочник повреждён или создан другой версией программы.","This guide is damaged or uses an unsupported format."),
+    size=tr("Пустой или слишком большой справочник.","Empty or oversized guide."),
+    missing=tr("Скопируйте JSON для этого EPUB в папку koreader/storyguides.","Copy the .go7.json for this EPUB to koreader/storyguides."),
+    duplicate=tr("Для этого издания найдено несколько справочников. Оставьте один файл .go7.json в папке koreader/storyguides.","Multiple guides found for this EPUB. Keep only one .go7.json file in koreader/storyguides."),
 }
 local function info(text)
     UI:show(Info:new{text=text,timeout=4})
@@ -26,8 +27,8 @@ end
 function Guide:onDispatcherRegisterActions()
     Dispatcher:registerAction("go7story_open",{category="none",event="Go7Story",title=title,reader=true,rolling=true})
     Dispatcher:registerAction("go7story_resume",{category="none",event="Go7StoryResume",title=resumeTitle,reader=true,rolling=true})
-    Dispatcher:registerAction("go7story_recap",{category="none",event="Go7Recap",title="История событий",reader=true,rolling=true})
-    Dispatcher:registerAction("go7story_ask",{category="none",event="Go7StoryAsk",title="Задать вопрос ИИ о книге",reader=true,rolling=true})
+    Dispatcher:registerAction("go7story_recap",{category="none",event="Go7Recap",title=tr("История событий","Event history"),reader=true,rolling=true})
+    Dispatcher:registerAction("go7story_ask",{category="none",event="Go7StoryAsk",title=tr("Задать вопрос ИИ о книге","Ask AI about the book"),reader=true,rolling=true})
 end
 function Guide:init()
     self:onDispatcherRegisterActions()
@@ -35,7 +36,7 @@ function Guide:init()
     require("go7story_reading").install(self)
     if self.ui.highlight then
         self.ui.highlight:addToHighlightDialog("go7story",function(reader)
-            return {text="Справочник",show_in_highlight_dialog_func=function()
+            return {text=tr("Справочник","Story Guide"),show_in_highlight_dialog_func=function()
                 return self.ui.document and self.ui.document.file:lower():match("%.epub$")~=nil
             end,callback=function()
                 local text=reader.selected_text and reader.selected_text.text
@@ -84,7 +85,7 @@ end
 -- No model, source extraction or network is needed for either gesture.
 function Guide:resumeMenu(view,page)
     local last=view.history[#view.history]
-    if not last then return info("Пока нет завершённых эпизодов.") end
+    if not last then return info(tr("Пока нет завершённых эпизодов.","No completed episodes yet.")) end
     local dialog
     local function active()
         return self.dialogs and self.dialogs[dialog] and not self.askjob
@@ -93,7 +94,7 @@ function Guide:resumeMenu(view,page)
         if not active() or self.positionRequest then return end
         if not pcall(Ask.resume,self,active) then
             Ask.cancel(self)
-            info("Не удалось проверить границы прочитанного текста.")
+            info(tr("Не удалось проверить границы прочитанного текста.","Could not verify how far you have read."))
         end
     end
     local function history()
@@ -103,13 +104,13 @@ function Guide:resumeMenu(view,page)
         for w in pairs(self.dialogs) do if w.tab=="events" then return end end
         self:onGo7Recap()
     end
-    dialog=Viewer:new{title=resumeTitle.." · стр. "..page,show_menu=false,
-        text=(last.section~="" and "Последний эпизод · "..last.section or core.episodeLabel(last,#view.history))
+    dialog=Viewer:new{title=resumeTitle..tr(" · стр. "," · p. ")..page,show_menu=false,
+        text=(last.section~="" and tr("Последний эпизод · ","Last episode · ")..last.section or core.episodeLabel(last,#view.history))
             .."\n\n"..core.episodeText(last),
         buttons_table={
-            {{text="Напомнить точнее с ИИ",callback=remind}},
-            {{text="Все события",callback=history},
-             {text="К чтению",callback=function() if active() then self:dismiss() end end}},
+            {{text=tr("Напомнить точнее с ИИ","Recap with AI"),callback=remind}},
+            {{text=tr("Все события","All events"),callback=history},
+             {text=tr("К чтению","Back to book"),callback=function() if active() then self:dismiss() end end}},
         }}
     self:track(dialog)
 end
@@ -198,7 +199,7 @@ end
 function Guide:display(query,done,recap,ask)
     local doc=self.ui.document
     if not doc or not self.ui.rolling or not doc.file:lower():match("%.epub$") then
-        return info("Справочник доступен внутри книги EPUB.")
+        return info(tr("Справочник доступен внутри книги EPUB.","Open an EPUB to use Story Guide."))
     end
     local g,err=self:read()
     if not g then return info(messages[err] or messages.format) end
@@ -215,10 +216,10 @@ function Guide:present(g,query,done,recap,ask,xp,page,limit)
     if ask then return self:ask() end
     local finish=not done and g.steps[#g.steps].xp=="@end" and page==doc:getPageCount()
     if #view.people==0 and #view.history==0 and not finish then
-        return info("До начала этой страницы ещё нет завершённых эпизодов.")
+        return info(tr("До начала этой страницы ещё нет завершённых эпизодов.","No completed episodes before this page."))
     end
     local matches=query and core.lookup(view,query)
-    if matches and #matches==0 then return info("В прочитанной части совпадений пока нет.") end
+    if matches and #matches==0 then return info(tr("В прочитанной части совпадений пока нет.","No matches in the pages you have read.")) end
     local props=self.ui.doc_props or (doc.getProps and doc:getProps()) or {}
     local book=props.title or doc.file:match("([^/]+)%.[^%.]+$") or title
     local screen=ScreenGuide:new{

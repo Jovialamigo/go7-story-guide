@@ -77,7 +77,7 @@ end
 -- neither an API key nor a possible cached answer. A hit still requires
 -- an exact match of the newly filtered sources, including citation order.
 function M.question(sha,ctx,profile,person)
-    local id=digest({"go7.ask.v1",sha,ctx.page,ctx.limit,ctx.strict==true,profile.id,profile.model,
+    local id=digest({require("go7story_i18n").text("go7.ask.v1","go7.ask.v1.en"),sha,ctx.page,ctx.limit,ctx.strict==true,profile.id,profile.model,
         person or false,ctx.person or false,ctx.question})
     return id,find("question",id)
 end

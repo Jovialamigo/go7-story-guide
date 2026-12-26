@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- Local reader features. No annotation changes, bookmarks or API calls.
 local core=require("go7story_core")
 local names=require("go7story_names")
@@ -28,8 +29,8 @@ function M.notes(ui,view,person,limit)
             for _,term in ipairs(unique) do
                 if key:find(term,1,true) and not (view.blocked and (view.blocked(text) or view.blocked(a.note))) then
                     local page=doc:getPageFromXPointer(a.pos0)
-                    result[#result+1]="Стр. "..tostring(page).."\n"..text..
-                        (type(a.note)=="string" and a.note~="" and "\nМоя заметка · "..a.note or "")
+                    result[#result+1]=tr("Стр. ","Page ")..tostring(page).."\n"..text..
+                        (type(a.note)=="string" and a.note~="" and tr("\nМоя заметка · ","\nMy note · ")..a.note or "")
                     break
                 end
             end
@@ -46,7 +47,7 @@ function M.relationships(view,person,doc,limit)
             and doc:compareXPointers(edge.xp,edge.stop)==1 then
             local text=doc:getTextFromXPointers(edge.xp,edge.stop,false)
             if text and text~="" and not (view.blocked and view.blocked(text)) then
-                return "\nСтр. "..doc:getPageFromXPointer(edge.xp).." · "..text
+                return tr("\nСтр. ","\nPage ")..doc:getPageFromXPointer(edge.xp).." · "..text
             end
         end
         return ""
@@ -60,16 +61,16 @@ function M.relationships(view,person,doc,limit)
             local rows=event.ended and past or live
             local s=role.." — "..other.name.."\n"..event.section..evidence(e)
             if event.ending and event.ending.uncertain then
-                s=s.."\n"..event.ended.." · текущий статус неясен"
+                s=s.."\n"..event.ended..tr(" · текущий статус неясен"," · current status unclear")
             elseif event.ended then
-                s=s.."\nЗавершение · "..event.ended..evidence(event.ending)
+                s=s..tr("\nЗавершение · ","\nEnded · ")..event.ended..evidence(event.ending)
             end
             rows[#rows+1]=s
         end
     end
     if #live==0 and #past==0 then return table.concat(person.links,"\n") end
-    return "Сейчас\n"..(#live>0 and table.concat(live,"\n\n") or "Нет подтверждённых связей")
-        ..(#past>0 and "\n\nРаньше\n"..table.concat(past,"\n\n") or "")
+    return tr("Сейчас\n","Now\n")..(#live>0 and table.concat(live,"\n\n") or tr("Нет подтверждённых связей","No confirmed relationships"))
+        ..(#past>0 and tr("\n\nРаньше\n","\n\nPreviously\n")..table.concat(past,"\n\n") or "")
 end
 
 -- Walk only the displayed page. Never request a selection from crengine.

@@ -6,5 +6,5 @@ for base in "${GO7_HOME:-}" "$here/../generator" "$here/../../.." "$HOME/Applica
         exec "$base/go7" "$@"
     fi
 done
-echo 'Задай GO7_HOME — каталог с go7 и mac/go7.py.' >&2
+echo 'Set GO7_HOME to the directory containing go7 and mac/go7.py. Задай GO7_HOME — каталог с go7 и mac/go7.py.' >&2
 exit 1

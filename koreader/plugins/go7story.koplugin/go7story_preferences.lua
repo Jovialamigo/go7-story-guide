@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- Share the guide's e-ink layout, but require no document or reading position.
 local Panel=require("go7story_screen")
 local UI=require("ui/uimanager")
@@ -7,8 +8,8 @@ local key=require("go7story_key")
 local settings=require("go7story_settings")
 local spoilers=require("go7story_spoilers")
 local Preferences=Panel:extend{}
-local status={saved="Сохранён",missing="Добавить",invalid="Неверный формат",unavailable="Недоступен"}
-local groupStatus={saved="ключ сохранён",missing="нет ключа",invalid="проверьте ключ",unavailable="недоступно"}
+local status={saved=tr("Сохранён","Saved"),missing=tr("Добавить","Add"),invalid=tr("Неверный формат","Invalid format"),unavailable=tr("Недоступен","Unavailable")}
+local groupStatus={saved=tr("ключ сохранён","key saved"),missing=tr("нет ключа","no key"),invalid=tr("проверьте ключ","check key"),unavailable=tr("недоступно","unavailable")}
 
 function Preferences:init()
     self:setupScreen()
@@ -58,7 +59,7 @@ function Preferences:heading(title)
         self:text("Story Guide",22,0,w-90,60,20,true)
     else
         self:text("←",20,0,34,60,26,true)
-        self:text("Назад",58,0,w-145,60,19,true)
+        self:text(tr("Назад","Back"),58,0,w-145,60,19,true)
         self:hit(0,0,w-65,60,function() self:onBack() end)
     end
     self:icon("close",w-33,30,27)
@@ -93,23 +94,23 @@ function Preferences:option(y,h,label,hint,checked,run)
 end
 
 function Preferences:home()
-    self:heading("Настройки")
-    local y=self:section("ИИ ДЛЯ ВОПРОСОВ И ПЕРЕСКАЗОВ",self.top)
+    self:heading(tr("Настройки","Settings"))
+    local y=self:section(tr("ИИ ДЛЯ ВОПРОСОВ И ПЕРЕСКАЗОВ","AI FOR QUESTIONS AND RECAPS"),self.top)
     local p=providers.selected()
     local h=math.min(54,math.floor((self.height-y-self.group-8)/10))
-    self:row(y,h,"Провайдер",p and p.name or "Выбрать",function() self:go("services") end)
+    self:row(y,h,tr("Провайдер","Provider"),p and p.name or tr("Выбрать","Choose"),function() self:go("services") end)
     self:line(y+h)
-    self:row(y+h,h,"Модель",p and p.label or "Выбрать",function()
+    self:row(y+h,h,tr("Модель","Model"),p and p.label or tr("Выбрать","Choose"),function()
         if not p then return self:go("services") end
         self:showModels(providers.service(p.id),false)
     end)
     self:line(y+2*h)
     if p then
-        self:row(y+2*h,h,"Ключ API",status[key.status(p.id)],function() self:go("key") end)
+        self:row(y+2*h,h,tr("Ключ API","API key"),status[key.status(p.id)],function() self:go("key") end)
     else
-        self:row(y+2*h,h,"Ключ API","Сначала выберите модель")
+        self:row(y+2*h,h,tr("Ключ API","API key"),tr("Сначала выберите модель","Choose a model first"))
     end
-    y=self:section("НА ЧЁМ Я ОСТАНОВИЛСЯ?",y+3*h+4)
+    y=self:section(tr("НА ЧЁМ Я ОСТАНОВИЛСЯ?","WHERE DID I LEAVE OFF?"),y+3*h+4)
     local current=settings.selectedDepth()
     local size=math.min(74,math.floor((self.height-y-3*h-4)/#settings.modes))
     for i,mode in ipairs(settings.modes) do
@@ -123,22 +124,22 @@ function Preferences:home()
     end
     local strict=spoilers.enabled()
     self:line(y,true)
-    self:text("Защита от спойлеров",22,y,self.width-182,h,18,true)
-    self:text(strict and "Строгая" or "Обычная",self.width-156,y,134,h,18,false,"right")
+    self:text(tr("Защита от спойлеров","Spoiler protection"),22,y,self.width-182,h,18,true)
+    self:text(strict and tr("Строгая","Strict") or tr("Обычная","Normal"),self.width-156,y,134,h,18,false,"right")
     self:hit(0,y,self.width,h,function()
         G_reader_settings:saveSetting(spoilers.setting,not strict)
         self.owner:refreshSpoilers(self)
         self:refresh()
         if self.owner.ui.view then UI:setDirty(self.owner.ui,"full") end
         UI:show(require("ui/widget/infomessage"):new{timeout=3,text=not strict
-            and "Беглые упоминания скрыты до знакомства в тексте."
-            or "Карточки открываются по мере чтения."})
+            and tr("Беглые упоминания скрыты до знакомства в тексте.","Passing mentions stay hidden until an introduction.")
+            or tr("Карточки открываются по мере чтения.","Cards appear as you read.")})
     end)
     y=y+h
     local enabled=require("go7story_reading").enabled()
     self:line(y,true)
-    self:text("Подчёркивать имена",22,y,self.width-156,h,18,true)
-    self:text(enabled and "Вкл." or "Выкл.",self.width-127,y,105,h,18,false,"right")
+    self:text(tr("Подчёркивать имена","Underline names"),22,y,self.width-156,h,18,true)
+    self:text(enabled and tr("Вкл.","On") or tr("Выкл.","Off"),self.width-127,y,105,h,18,false,"right")
     self:hit(0,y,self.width,h,function()
         G_reader_settings:saveSetting("go7story_underline",not enabled)
         self.owner.underlines=nil
@@ -147,7 +148,7 @@ function Preferences:home()
     end)
     y=y+h
     self:line(y,true)
-    self:text("Справочники",22,y,self.width-87,h,18,true)
+    self:text(tr("Справочники","Guides"),22,y,self.width-87,h,18,true)
     self:icon("chevron.right",self.width-36,y+h/2,20)
     self:hit(0,y,self.width,h,function() self:scan() end)
 end
@@ -159,9 +160,9 @@ function Preferences:scan()
     local ok,paths=pcall(catalog.list,dir,require("libs/libkoreader-lfs"))
     local scan={rows={},page=1}
     self.scanState=scan
-    if not ok then scan.message="Не удалось прочитать папку storyguides."
-    elseif #paths==0 then scan.message="Справочников пока нет. Скопируйте файлы .go7.json в папку koreader/storyguides."
-    else scan.message="Проверяю справочники…" end
+    if not ok then scan.message=tr("Не удалось прочитать папку storyguides.","Could not read the storyguides folder.")
+    elseif #paths==0 then scan.message=tr("Справочников пока нет. Скопируйте файлы .go7.json в папку koreader/storyguides.","No guides yet. Copy .go7.json files to koreader/storyguides.")
+    else scan.message=tr("Проверяю справочники…","Checking guides…") end
     self:go("guides")
     if not ok or #paths==0 then return end
     local function step()
@@ -170,7 +171,7 @@ function Preferences:scan()
         scan.rows[n]=catalog.inspect(dir,paths[n])
         if n<#paths then
             if n%10==0 then
-                scan.message="Проверено "..n.." из "..#paths
+                scan.message=tr("Проверено ","Checked ")..n..tr(" из "," of ")..#paths
                 self:refresh()
             end
             UI:scheduleIn(.01,step)
@@ -186,7 +187,7 @@ end
 function Preferences:guides()
     local scan=self.scanState
     local y,w=self.top,self.width
-    self:heading("Справочники")
+    self:heading(tr("Справочники","Guides"))
     if scan.message then
         self:paragraph(scan.message,22,y+12,w-44,140,19)
         return
@@ -200,7 +201,7 @@ function Preferences:guides()
         self:line(y)
         self:text(row.name,22,y+5,w-78,33,20,true)
         self:text(row.status,22,y+37,w-215,30,17,row.priority<6)
-        self:text(row.version and "v"..row.version or "Без версии",w-185,y+37,123,30,16,false,"right",BB.COLOR_GRAY_3)
+        self:text(row.version and "v"..row.version or tr("Без версии","No version"),w-185,y+37,123,30,16,false,"right",BB.COLOR_GRAY_3)
         self:icon("chevron.right",w-35,y+h/2,20)
         self:hit(0,y,w,h,function()
             if self.closed or self.scanState~=scan then return end
@@ -213,7 +214,7 @@ function Preferences:guides()
     local bottom=self.height-60
     self:line(bottom,true)
     if scan.pages>1 then
-        self:text(scan.page.." из "..scan.pages,100,bottom,w-200,60,18,false,"center")
+        self:text(scan.page..tr(" из "," of ")..scan.pages,100,bottom,w-200,60,18,false,"center")
         for i,label in ipairs({"←","→"}) do
             local x=i==1 and 0 or w-100
             local delta=i==1 and -1 or 1
@@ -223,7 +224,7 @@ function Preferences:guides()
             end
         end
     else
-        self:text("Выберите книгу для подробностей",22,bottom,w-44,60,17,false,"center",BB.COLOR_GRAY_3)
+        self:text(tr("Выберите книгу для подробностей","Select a book for details"),22,bottom,w-44,60,17,false,"center",BB.COLOR_GRAY_3)
     end
 end
 
@@ -233,7 +234,7 @@ function Preferences:showModels(service,viaServices)
 end
 
 function Preferences:services()
-    self:heading("Провайдер ИИ")
+    self:heading(tr("Провайдер ИИ","AI provider"))
     local y,w=self.top,self.width
     local current=providers.selected()
     local h=self.compact and 76 or 92
@@ -249,15 +250,15 @@ function Preferences:services()
         y=y+h
     end
     self:line(y,true)
-    self:paragraph("Выберите провайдера, затем модель. У каждого провайдера свой ключ API.",22,y+17,w-44,100,18)
+    self:paragraph(tr("Выберите провайдера, затем модель. У каждого провайдера свой ключ API.","Choose a provider, then a model. Each provider has its own API key."),22,y+17,w-44,100,18)
 end
 
 function Preferences:models()
     local s=self.service
     local current=providers.selected()
     if not s then return self:go("services") end
-    self:heading("Модели · "..s.name)
-    local y=self:section("ВХОД / ВЫХОД  ·  ЗА 1 МЛН ТОКЕНОВ",self.top)
+    self:heading(tr("Модели · ","Models · ")..s.name)
+    local y=self:section(tr("ВХОД / ВЫХОД  ·  ЗА 1 МЛН ТОКЕНОВ","INPUT / OUTPUT  ·  PER MILLION TOKENS"),self.top)
     local w=self.width
     local active=current and current.id==s.id and current
     local legacy=active and active.legacy
@@ -279,21 +280,21 @@ function Preferences:models()
     if legacy then entry(active) end
     if extra then
         local custom=active and active.custom
-        self:option(y,h,"Своя модель",custom and active.model or "Ввести ID модели "..s.name,custom,function()
+        self:option(y,h,tr("Своя модель","Custom model"),custom and active.model or tr("Ввести ID модели ","Enter a model ID for ")..s.name,custom,function()
             settings.editModel(self.owner,s,custom and active.model,choose)
         end)
         y=y+h
         self:line(y,true)
     end
-    local foot=extra and "Примерные цены без кеша. Для своей модели уточните тариф у провайдера."
-        or "Цена без кеша зависит от времени запроса. Для DeepSeek используется только Flash."
+    local foot=extra and tr("Примерные цены без кеша. Для своей модели уточните тариф у провайдера.","Estimated uncached rates. Check custom model pricing with your provider.")
+        or tr("Цена без кеша зависит от времени запроса. Для DeepSeek используется только Flash.","Uncached rates vary by time of day. Only Flash is supported for DeepSeek.")
     self:paragraph(foot,22,y+13,w-44,self.height-y-16,16)
 end
 
 function Preferences:keyPage()
     local p=providers.selected()
     if not p then return self:go("home") end
-    self:heading("Ключ API · "..p.name)
+    self:heading(tr("Ключ API · ","API key · ")..p.name)
     local state=key.status(p.id)
     local y=self.top+12
     local w=self.width
@@ -302,8 +303,8 @@ function Preferences:keyPage()
         return
     end
     local missing=state=="missing"
-    local message=missing and "Добавьте ключ для вопросов и пересказов."
-        or state=="saved" and "Ключ сохранён на устройстве." or "Проверьте формат ключа."
+    local message=missing and tr("Добавьте ключ для вопросов и пересказов.","Add a key for questions and recaps.")
+        or state=="saved" and tr("Ключ сохранён на устройстве.","Key saved on this device.") or tr("Проверьте формат ключа.","Check the key format.")
     y=y+self:paragraph(message,22,y,w-44,95,20)+23
     local function action(label,run)
         self:rect(22,y,w-44,58,BB.COLOR_BLACK,1.5)
@@ -312,13 +313,13 @@ function Preferences:keyPage()
         y=y+73
     end
     local function refresh() self:refresh() end
-    action(missing and "Добавить ключ" or "Заменить ключ",function()
+    action(missing and tr("Добавить ключ","Add key") or tr("Заменить ключ","Replace key"),function()
         settings.editKey(self.owner,refresh,p)
     end)
     if not missing then
-        action("Удалить ключ…",function() settings.remove(self.owner,refresh,p) end)
+        action(tr("Удалить ключ…","Delete key…"),function() settings.remove(self.owner,refresh,p) end)
     end
-    self:paragraph("Ключ хранится в закрытой папке KOReader. Другие плагины KOReader могут его прочитать.",22,y+6,w-44,130,17)
+    self:paragraph(tr("Ключ хранится в закрытой папке KOReader. Другие плагины KOReader могут его прочитать.","Stored in KOReader’s private folder. Other KOReader plugins can read this key."),22,y+6,w-44,130,17)
 end
 function Preferences:build()
     self:clearLayout()

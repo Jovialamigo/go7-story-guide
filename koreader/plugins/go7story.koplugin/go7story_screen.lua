@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- One modal KOReader surface. Every navigation path uses the same filtered
 -- snapshot. Reader page/position changes close this surface and its children.
 local InputContainer=require("ui/widget/container/inputcontainer")
@@ -191,11 +192,11 @@ end
 function Panel:search()
     local dialog
     local isWorld=self.tab=="world"
-    dialog=Input:new{title=isWorld and "Найти в мире книги" or "Найти персонажа",
+    dialog=Input:new{title=isWorld and tr("Найти в мире книги","Search the book world") or tr("Найти персонажа","Find a character"),
         input=isWorld and self.worldQuery or self.query,
-        input_hint=isWorld and "Название или часть названия" or "Имя, фамилия или прозвище",buttons={{
-            {text="Отмена",callback=function() UI:close(dialog) end},
-            {text="Найти",is_enter_default=true,callback=function()
+        input_hint=isWorld and tr("Название или часть названия","Name or part of a name") or tr("Имя, фамилия или прозвище","Name or nickname"),buttons={{
+            {text=tr("Отмена","Cancel"),callback=function() UI:close(dialog) end},
+            {text=tr("Найти","Find"),is_enter_default=true,callback=function()
                 local value=dialog:getInputText()
                 UI:close(dialog)
                 if not self.closed then self:setQuery(value) end
@@ -217,9 +218,9 @@ function Panel:episode(i,direct)
     dialog=Viewer:new{title=core.episodeLabel(e,i),text=core.episodeText(e),show_menu=false,
         close_callback=function() if direct and not self.closed then UI:close(self) end end,
         buttons_table={{
-            {text="← Раньше",enabled=i>1,callback=function() step(-1) end},
-            {text=direct and "Закрыть" or "К событиям",callback=function() dialog:onClose() end},
-            {text="Позже →",enabled=i<#list,callback=function() step(1) end},
+            {text=tr("← Раньше","← Earlier"),enabled=i>1,callback=function() step(-1) end},
+            {text=direct and tr("Закрыть","Close") or tr("К событиям","Events"),callback=function() dialog:onClose() end},
+            {text=tr("Позже →","Later →"),enabled=i<#list,callback=function() step(1) end},
         }}}
     self.owner:track(dialog)
 end
@@ -229,7 +230,7 @@ function Panel:header()
     local p=self.person
     if p then
         local prev=self.stack[#self.stack]
-        local back=prev and prev.person.name or self.direct and "К книге" or "Персонажи"
+        local back=prev and prev.person.name or self.direct and tr("К книге","Back to book") or tr("Персонажи","Characters")
         self:text("←",20,0,33,60,26,true)
         self:text(back,58,0,w-260,60,18,true)
         self:hit(0,0,w-65,60,function() self:onBack() end)
@@ -239,7 +240,7 @@ function Panel:header()
         self:hit(0,0,60,60,function() self.owner:showSettings() end)
         self:text(self.book,59,0,w-260,60,20,true)
     end
-    self:text("Стр. "..self.page.." из "..self.total,w-196,0,130,60,16,false,"right")
+    self:text(tr("Стр. ","Page ")..self.page..tr(" из "," of ")..self.total,w-196,0,130,60,16,false,"right")
     self:icon("close",w-33,30,27)
     self:hit(w-64,0,64,60,function() UI:close(self) end)
 end
@@ -252,7 +253,7 @@ function Panel:navigation(y,page,center,action)
         self:hit(0,y,93,56,function() self:onPrev() end)
         self:hit(w-93,y,93,56,function() self:onNext() end)
     end
-    self:text(center or (page.." из "..self.count),112,y,w-224,55,17,true,"center")
+    self:text(center or (page..tr(" из "," of ")..self.count),112,y,w-224,55,17,true,"center")
     if action then self:hit(112,y,w-224,56,action) end
 end
 function Panel:tabs()
@@ -268,11 +269,11 @@ function Panel:tabs()
             if not on then self.tab=key;self:refresh() end
         end)
     end
-    tab("people",22,"Персонажи",#self.view.people)
-    tab("events",22+span,"События",#self.view.history)
-    if extended then tab("world",22+span*2,"Мир",#entries) end
+    tab("people",22,tr("Персонажи","Characters"),#self.view.people)
+    tab("events",22+span,tr("События","Events"),#self.view.history)
+    if extended then tab("world",22+span*2,tr("Мир","World"),#entries) end
     local right=self.width-22-span
-    self:text("Спросить ИИ",right,60,span,50,extended and 15 or 17,true,"center")
+    self:text(tr("Спросить ИИ","Ask AI"),right,60,span,50,extended and 15 or 17,true,"center")
     self:hit(right,60,span,54,function() self.owner:ask() end)
 end
 function Panel:worldFilter()
@@ -288,19 +289,19 @@ function Panel:worldFilter()
             self:refresh()
         end}}
     end
-    dialog=require("ui/widget/buttondialog"):new{title="Мир книги",buttons=buttons,dismissable=true}
+    dialog=require("ui/widget/buttondialog"):new{title=tr("Мир книги","Book world"),buttons=buttons,dismissable=true}
     self.owner:track(dialog)
 end
 
 function Panel:worldDetail(item,previous)
     local text,targets=world.detail(self.view.world,item)
     local dialog
-    local buttons={{ {text=previous and "← Назад" or "К списку",callback=function()
+    local buttons={{ {text=previous and tr("← Назад","← Back") or tr("К списку","Back to list"),callback=function()
         UI:close(dialog)
         if previous then self:worldDetail(previous) end
     end} }}
     if #targets>0 then
-        buttons[1][2]={text="Связанные линии",callback=function()
+        buttons[1][2]={text=tr("Связанные линии","Related storylines"),callback=function()
             local choices={}
             local selectDialog
             for _,other in ipairs(targets) do
@@ -311,12 +312,12 @@ function Panel:worldDetail(item,previous)
                     self:worldDetail(target,item)
                 end}}
             end
-            selectDialog=require("ui/widget/buttondialog"):new{title="Связанные линии",buttons=choices,dismissable=true}
+            selectDialog=require("ui/widget/buttondialog"):new{title=tr("Связанные линии","Related storylines"),buttons=choices,dismissable=true}
             self.owner:track(selectDialog)
         end}
     end
     if self.guide and self.guide.mentions then
-        buttons[2]={{text="Упоминания",callback=function() lookup.open(self,item) end}}
+        buttons[2]={{text=tr("Упоминания","Mentions"),callback=function() lookup.open(self,item) end}}
     end
     dialog=Viewer:new{title=item.name,text=text,buttons_table=buttons,show_menu=false}
     self.owner:track(dialog)
@@ -327,7 +328,7 @@ function Panel:searchBar()
         local cut=w-188
         self:rect(22,129,cut-33,47,nil,1.5)
         self:icon("appbar.search",46,152,26)
-        self:text(self.worldQuery~="" and self.worldQuery or "Поиск по названию",68,129,cut-126,47,17)
+        self:text(self.worldQuery~="" and self.worldQuery or tr("Поиск по названию","Search by name"),68,129,cut-126,47,17)
         if self.worldQuery~="" then
             self:icon("close",cut-36,152,22)
             self:hit(cut-60,122,50,60,function() self:setQuery("") end)
@@ -341,7 +342,7 @@ function Panel:searchBar()
     local active=self.query~=""
     self:rect(22,129,w-146,47,nil,1.5)
     self:icon("appbar.search",46,152,26)
-    self:text(active and self.query or "Имя, фамилия или прозвище",68,129,w-241,47,17,
+    self:text(active and self.query or tr("Имя, фамилия или прозвище","Name or nickname"),68,129,w-241,47,17,
         false,nil,active and BB.COLOR_BLACK or BB.COLOR_GRAY_4)
     if active then
         self:icon("close",w-148,152,22)
@@ -349,7 +350,7 @@ function Panel:searchBar()
     end
     self:hit(14,121,w-137,61,function() self:search() end)
     self:rect(w-112,129,90,47,nil,1.5)
-    self:text("↓  А–Я",w-112,129,90,47,17,true,"center")
+    self:text(tr("↓  А–Я","↓  A–Z"),w-112,129,90,47,17,true,"center")
     if self.alpha then self:rect(w-105,170,76,4) end
     self:hit(w-119,121,108,61,function()
         self.alpha=not self.alpha;self.pages.people=1;self:refresh()
@@ -372,14 +373,14 @@ function Panel:list()
     if persons or isWorld then self:searchBar()
     else
         self:rect(22,126,w-44,48,nil,1.5)
-        self:text("На чём я остановился?",22,126,w-44,48,19,true,"center")
+        self:text(tr("На чём я остановился?","Where did I leave off?"),22,126,w-44,48,19,true,"center")
         self:hit(12,117,w-24,62,function() self.owner:onGo7StoryResume() end)
         y=184
     end
     if self.finish then
         bottom=bottom-53
         self:line(bottom)
-        self:text("Я дочитал · показать финал",22,bottom,w-44,53,18,true,"center")
+        self:text(tr("Я дочитал · показать финал","Finished reading · Show ending"),22,bottom,w-44,53,18,true,"center")
         self:hit(0,bottom,w,53,function()
             self.owner:dismiss()
             self.owner:open(nil,true)
@@ -396,8 +397,8 @@ function Panel:list()
     self.pages[self.tab]=page
     local height=(bottom-y)/per
     if #rows==0 then
-        self:paragraph(isWorld and "В этом разделе пока нет совпадений." or persons and "Среди уже встреченных персонажей совпадений нет."
-            or "Пока нет завершённых эпизодов.",24,y+31,w-48,100,19)
+        self:paragraph(isWorld and tr("В этом разделе пока нет совпадений.","No matches in this section yet.") or persons and tr("Среди уже встреченных персонажей совпадений нет.","No matches among characters you have met.")
+            or tr("Пока нет завершённых эпизодов.","No completed episodes yet."),24,y+31,w-48,100,19)
     end
     for n=1,per do
         local i=(page-1)*per+n
@@ -422,7 +423,7 @@ function Panel:list()
         end)
     end
     if persons and self.query~="" and self.count==1 then
-        self:navigation(self.height-56,page,"Все персонажи",function() self:setQuery("") end)
+        self:navigation(self.height-56,page,tr("Все персонажи","All characters"),function() self:setQuery("") end)
     else self:navigation(self.height-56,page) end
 end
 
@@ -444,14 +445,14 @@ function Panel:card()
         y=y+self:paragraph(who,22,y,w-44,min(141,bottom-y-reserve),18)
     end
     if #p.aliases>0 then
-        self:text("Другие имена · "..table.concat(p.aliases,", "),22,y+6,w-44,27,16,false,nil,BB.COLOR_GRAY_3)
+        self:text(tr("Другие имена · ","Also known as · ")..table.concat(p.aliases,", "),22,y+6,w-44,27,16,false,nil,BB.COLOR_GRAY_3)
         y=y+33
     end
     y=y+14
     self:hit(0,61,w,y-61,history)
     if events then
         self:line(y)
-        self:text("Последние события",22,y+12,w-235,32,19,true)
+        self:text(tr("Последние события","Recent events"),22,y+12,w-235,32,19,true)
         self:text(self.view.sections[p.id],w-201,y+12,179,32,16,false,"right")
         local limit=min(166,bottom-y-75-linkSpace)
         local used=self:paragraph(p.current,22,y+51,w-44,limit,19)
@@ -463,7 +464,7 @@ function Panel:card()
         local per=max(1,floor((bottom-y-46)/49))
         self.count=math.ceil(#links/per)
         self.linkpage=min(self.linkpage or 1,self.count)
-        local label=self.count>1 and ("Связи  ·  "..self.linkpage.." из "..self.count) or "Связи"
+        local label=self.count>1 and (tr("Связи  ·  ","Relationships  ·  ")..self.linkpage..tr(" из "," of ")..self.count) or tr("Связи","Relationships")
         self:text(label,22,y+8,w-158,32,19,true)
         if self.count>1 then
             for i,arrow in ipairs({"←","→"}) do
@@ -491,12 +492,12 @@ function Panel:card()
     else self.count,self.linkpage=1,1 end
     -- Paging belongs to the relationships, not the action bar.
     self:line(bottom,true)
-    local actions={{"История",history,116}}
+    local actions={{tr("История","History"),history,116}}
     if self.guide and self.guide.mentions then
-        actions[#actions+1]={"Упоминания",function()lookup.open(self,p)end,164}
+        actions[#actions+1]={tr("Упоминания","Mentions"),function()lookup.open(self,p)end,164}
     end
-    actions[#actions+1]={"Спросить ИИ",function() self.owner:ask(p) end,164}
-    actions[#actions+1]={"Ещё",function()lookup.details(self,p) end,100}
+    actions[#actions+1]={tr("Спросить ИИ","Ask AI"),function() self.owner:ask(p) end,164}
+    actions[#actions+1]={tr("Ещё","More"),function()lookup.details(self,p) end,100}
     local x=0
     for i,a in ipairs(actions) do
         local size=#actions==4 and w*a[3]/544 or w/3

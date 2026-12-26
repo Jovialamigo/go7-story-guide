@@ -1,4 +1,5 @@
 """Model adapter. The EPUB is data on stdin. The CLI has an empty read-only workspace."""
+from ui_text import ui
 import hashlib
 import json
 import os
@@ -34,7 +35,7 @@ def executable():
     if not path:
         cli=Path('/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex')
         if cli.is_file():path=str(cli)
-    if not path:raise RuntimeError('Не найден Codex CLI. Установите Codex и войдите в аккаунт.')
+    if not path:raise RuntimeError(ui('Не найден Codex CLI. Установите Codex и войдите в аккаунт.', 'Install Codex CLI and sign in.'))
     return path
 
 def complete(payload,timeout):
@@ -51,16 +52,16 @@ def complete(payload,timeout):
             proc=subprocess.run(args,cwd=tmp,env=env,input=encode(payload['data']),encoding='utf-8',
                                 stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=timeout)
         except subprocess.TimeoutExpired:
-            raise RuntimeError('Время ответа Codex истекло. Повторите команду, при необходимости увеличьте --timeout.') from None
+            raise RuntimeError(ui('Время ответа Codex истекло. Повторите команду, при необходимости увеличьте --timeout.', 'Codex timed out. Retry with a longer --timeout.')) from None
         if proc.returncode or not output.is_file():
             msg=proc.stderr.lower()
-            reason='Проверьте codex login status, доступность модели и лимиты.'
-            if 'unknown argument' in msg or 'unexpected argument' in msg:reason='Нужна версия Codex CLI с поддержкой --effort и --output-schema.'
-            if 'usage limit' in msg:reason='Достигнут лимит Codex.'
-            if 'invalid schema' in msg:reason='Codex не принял схему ответа.'
-            raise RuntimeError(f'Codex не вернул ответ, код {proc.returncode}. {reason}')
+            reason=ui('Проверьте codex login status, доступность модели и лимиты.', 'Check codex login status, model availability and limits.')
+            if 'unknown argument' in msg or 'unexpected argument' in msg:reason=ui('Нужна версия Codex CLI с поддержкой --effort и --output-schema.', 'Update Codex CLI to a version with --effort and --output-schema.')
+            if 'usage limit' in msg:reason=ui('Достигнут лимит Codex.', 'Codex usage limit reached.')
+            if 'invalid schema' in msg:reason=ui('Codex не принял схему ответа.', 'Codex rejected the response schema.')
+            raise RuntimeError(ui(f'Codex не вернул ответ, код {proc.returncode}. {reason}', f'Codex returned no answer (exit {proc.returncode}). {reason}'))
         answer=json.loads(output.read_text(encoding='utf-8'))
-        if not isinstance(answer,dict):raise ValueError('Ожидался JSON-объект от Codex')
+        if not isinstance(answer,dict):raise ValueError(ui('Ожидался JSON-объект от Codex', 'Expected a JSON object from Codex'))
         return answer
 
 class Client:
@@ -76,6 +77,10 @@ class Client:
             prompt=role_prompt(prompt)
         payload=dict(model=self.args.model,effort=self.args.effort,schema=schema,data=data,
                      system=PREAMBLE+SAFE+prompt+'\nАбзацы даны в порядке чтения. Пиши связно по-русски. Не добавляй в пересказ номера абзацев.'+spelling_rule(data))
+        if getattr(self.args,'language','ru')=='en':
+            from guide_language import english_prompt
+            payload['system']=english_prompt(prompt)
+            payload['language']='en'
         flash=payload['model']==FLASH
         body=flash_adapter.request(payload,encode) if flash else payload
         file=self.cache/(hashlib.sha256(encode(body).encode()).hexdigest()+'.json')
@@ -102,9 +107,9 @@ class Client:
         if file.exists():
             self.hits+=1
             return json.loads(file.read_text())['answer']
-        if self.args.offline:raise RuntimeError('Нет ответа в кеше для '+stage)
+        if self.args.offline:raise RuntimeError(ui('Нет ответа в кеше для ', 'No cached response for ')+stage)
         if self.args.limit is not None and self.calls>=self.args.limit:
-            raise RuntimeError('Достигнут --limit. Для продолжения повторите команду. Готовые ответы сохранены.')
+            raise RuntimeError(ui('Достигнут --limit. Для продолжения повторите команду. Готовые ответы сохранены.', 'Request limit reached. Run the same command again to resume. Completed responses are cached.'))
         self.calls+=1
         provider='DeepSeek Flash' if flash else 'Codex'
         print(f'{provider} · {self.calls} · {stage}',flush=True)

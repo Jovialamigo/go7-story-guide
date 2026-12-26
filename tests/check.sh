@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 python3 -B tests/check_mac.py
+python3 -B tests/check_language.py
+luajit tests/language.lua ${KOREADER_SRC:+"$KOREADER_SRC"}
 python3 -B tests/check_11.py
 python3 -B tests/check_15.py
 python3 -B tests/check_encounters.py

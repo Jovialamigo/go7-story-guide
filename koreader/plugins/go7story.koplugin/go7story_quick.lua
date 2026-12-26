@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- Compact, non-persistent preview anchored to the tapped word's screen box.
 local Panel=require("go7story_screen")
 local core=require("go7story_core")
@@ -32,8 +33,8 @@ function Quick:init()
     y=y+12
     self:rect(left,y,w,1,BB.COLOR_GRAY_9)
     self:rect(self.width/2,y+10,1,30,BB.COLOR_GRAY_9)
-    self:text("Вся карточка",left,y,w/2,50,18,true,"center")
-    self:text("Закрыть",self.width/2,y,w/2,50,18,false,"center")
+    self:text(tr("Вся карточка","Full card"),left,y,w/2,50,18,true,"center")
+    self:text(tr("Закрыть","Close"),self.width/2,y,w/2,50,18,false,"center")
     local h=y+50
     local gap=math.floor(line+.5)
     local top

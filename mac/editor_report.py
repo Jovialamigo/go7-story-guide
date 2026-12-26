@@ -1,15 +1,16 @@
 """Generate a human-readable diff. Kept apart from spoiler-limited reading pages."""
+from ui_text import ui
 from html import escape
 import re,json
 from collections import Counter
 
 LABELS={
-    'ambiguous':'Неоднозначное имя','published':'Опубликовано','no-mention':'В этом фрагменте имя не подтверждено',
-    'no-evidence':'Нет подтверждения в текущем фрагменте','unnamed':'Без собственного имени',
-    'background':'Фоновое упоминание','reference':'Отсылка','uncertain':'Неуверенное распознавание',
-    'duplicate':'Повтор или совпадение имён','conflicting-parent':'Конфликт родства',
-    'review':'Требуется проверка','invalid-index':'Пропуск или повтор номера записи'}
-STAGE={'editor':'первая сверка','proof':'повторная сверка','risk':'независимое восстановление'}
+    'ambiguous':ui('Неоднозначное имя', 'Ambiguous name'),'published':ui('Опубликовано', 'Published'),'no-mention':ui('В этом фрагменте имя не подтверждено', 'Name unconfirmed here'),
+    'no-evidence':ui('Нет подтверждения в текущем фрагменте', 'No supporting passage'),'unnamed':ui('Без собственного имени', 'Unnamed'),
+    'background':ui('Фоновое упоминание', 'Background mention'),'reference':ui('Отсылка', 'Reference'),'uncertain':ui('Неуверенное распознавание', 'Uncertain identification'),
+    'duplicate':ui('Повтор или совпадение имён', 'Duplicate or namesake'),'conflicting-parent':ui('Конфликт родства', 'Conflicting parent'),
+    'review':ui('Требуется проверка', 'Review required'),'invalid-index':ui('Пропуск или повтор номера записи', 'Missing or repeated record index')}
+STAGE={'editor':ui('первая сверка', 'Editorial review'),'proof':ui('повторная сверка', 'Second review'),'risk':ui('независимое восстановление', 'Independent reconstruction')}
 
 def plain(s):
     return escape(re.sub(r'\s+',' ',str(s)).strip()).replace('[','\\[').replace(']','\\]').replace('*','\\*')
@@ -46,14 +47,14 @@ def report(output,audit,queue,answers):
                                   for x in audit if x['kind']=='link'))
     (output/'losses.json').write_text(json.dumps(dict(counts=stats,review=losses),
                                      ensure_ascii=False,indent=2),encoding='utf-8')
-    lines=['# Контроль редактуры','',
-           'Считаются предложения по эпизодам. Отклонение может быть обоснованным.',
-           '', '| Группа | Решение | Число |','|---|---|---:|']
+    lines=[ui('# Контроль редактуры', '# Editorial checks'),'',
+           ui('Считаются предложения по эпизодам. Отклонение может быть обоснованным.', 'Counts are per episode. Some rejected entries may be valid exclusions.'),
+           '', ui('| Группа | Решение | Число |', '| Category | Decision | Count |'),'|---|---|---:|']
     for group,counts in stats.items():
         for status,n in sorted(counts.items()):
             lines.append(f'| {group} | {status} | {n} |')
     (output/'losses.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
-    title='\n\n**Осторожно, спойлеры.** Здесь есть сведения обо всех обработанных фрагментах. В читалку этот файл не попадает. Объяснения модели могут содержать ошибки.\n'
+    title=ui('\n\n**Осторожно, спойлеры.** Здесь есть сведения обо всех обработанных фрагментах. В читалку этот файл не попадает. Объяснения модели могут содержать ошибки.\n', '\n\n**Spoilers.** Covers all processed episodes. Keep this file on your computer. Model explanations can be wrong.\n')
     def entry(item):
         at=item['at']
         draft=answers[at]
@@ -62,7 +63,7 @@ def report(output,audit,queue,answers):
             t=item['proposal']
             def name(i):
                 return draft['people'][i-1]['primary']['name'] if type(i) is int and 1<=i<=len(draft['people']) else '?'
-            return '\n### '+at+' · '+plain(name(t['a']))+' → '+plain(name(t['b']))+'\n\nСвязь `'+plain(t['type'])+'` · '+plain(item['status'])+' · '+plain(item.get('reason') or t.get('meaning',''))+'\n'
+            return '\n### '+at+' · '+plain(name(t['a']))+' → '+plain(name(t['b']))+ui('\n\nСвязь `', '\n\nRelationship `')+plain(t['type'])+'` · '+plain(item['status'])+' · '+plain(item.get('reason') or t.get('meaning',''))+'\n'
         if kind=='person':
             p=draft['people'][item['index']-1]
             old=' '.join((p['line'],p['profile']))
@@ -71,20 +72,20 @@ def report(output,audit,queue,answers):
             if item.get('name') and item['name']!=head:head+=' → '+item['name']
             notes=[item.get('issue'),item.get('proof')]
         else:
-            head='Пересказ'
+            head=ui('Пересказ', 'Recap')
             old=draft['recap']['text']
             new=item.get('text','')
             notes=[item.get('reason')]
         status=LABELS.get(item['status'],item['status'])
         bits=['### '+at+' · '+plain(head),status+(' · '+STAGE[item['stage']] if item.get('stage') else ''),
-              '**До**  \n'+(plain(old) or 'Пропуск'), '**После**  \n'+(plain(new) or 'Запись не добавлена')]
-        if item.get('namesake'):bits.append('Есть тёзка. Проверьте разделение карточек.')
-        if item.get('disagreement'):bits.append('Проверяющие разошлись в решении об удалении.')
-        if item.get('rejected_transfer'):bits.append('Отклонена замена, в которой перепутаны отправитель и получатель.')
-        if item.get('blocks'):bits.append('Опорные абзацы · '+plain(', '.join(item['blocks'])))
-        bits.extend('Мнение модели · '+plain(n) for n in notes if n)
+              ui('**До**  \n', '**Before**  \n')+(plain(old) or ui('Пропуск', 'Missing')), ui('**После**  \n', '**After**  \n')+(plain(new) or ui('Запись не добавлена', 'Entry omitted'))]
+        if item.get('namesake'):bits.append(ui('Есть тёзка. Проверьте разделение карточек.', 'Possible namesake. Check that the cards are separate.'))
+        if item.get('disagreement'):bits.append(ui('Проверяющие разошлись в решении об удалении.', 'Reviewers disagree about removing this entry.'))
+        if item.get('rejected_transfer'):bits.append(ui('Отклонена замена, в которой перепутаны отправитель и получатель.', 'Rejected a change that swapped sender and recipient.'))
+        if item.get('blocks'):bits.append(ui('Опорные абзацы · ', 'Evidence paragraphs · ')+plain(', '.join(item['blocks'])))
+        bits.extend(ui('Мнение модели · ', 'Model feedback · ')+plain(n) for n in notes if n)
         return '\n'+'\n\n'.join(bits)+'\n'
-    for filename,heading,records in [('review.md','Очередь проверки',queue),
-             ('changes.md','Карточки и пересказы',[x for x in audit if x['kind']!='link'])]:
+    for filename,heading,records in [('review.md',ui('Очередь проверки', 'Review queue'),queue),
+             ('changes.md',ui('Карточки и пересказы', 'Cards and recaps'),[x for x in audit if x['kind']!='link'])]:
         content='# '+heading+' · '+str(len(records))+title+''.join(entry(x) for x in records)
         (output/filename).write_text(content,encoding='utf-8')

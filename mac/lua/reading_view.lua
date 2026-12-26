@@ -51,10 +51,10 @@ local function render(doc, guide, state, token, query)
         previous = xp
     end
     -- KOAssistant interprets nil as unrestricted. Zero means no facts yet.
-    local russian = guide.language=="ru" or guide.language=="rus"
+    local supported = guide.language=="en" or guide.language=="ru" or guide.language=="rus"
         or (type(guide.language)=="string" and guide.language:match("^ru[-_]"))
     local visible,roles,memories
-    if russian then
+    if supported then
         local ok,clean,index,edges,history=pcall(require("ru_guide").prepare,input,limit,nil,state.origins)
         if not ok then return nil,"format" end
         input,visible,roles,memories=clean,index,edges,history
@@ -62,7 +62,7 @@ local function render(doc, guide, state, token, query)
     local renderer = require("koassistant.xray.story_guide")
     local ok, data, counts = pcall(renderer.viewAt, input, limit)
     if not ok then return nil, "format" end
-    if russian then
+    if supported then
         require("ru_guide").connections(data,roles)
         require("card_memory").attach(data,memories)
     end

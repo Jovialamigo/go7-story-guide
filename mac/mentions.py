@@ -7,11 +7,13 @@ _IGNORED = re.compile('[\u00ad\u0301\u0308\u200b]')
 
 # Candidate paragraphs only. Do not copy text or infer a character's identity.
 _SIGNALS = {
-    'role': re.compile(r'\b(?:нас было|в состав|входили в|вошли в|состоял\w* из|'
+    'role': re.compile(r'\b(?:led by|in charge|leader|commander|my name is|named|appointed|by profession)\b|'
+                       r'\b(?:нас было|в состав|входили в|вошли в|состоял\w* из|'
                        r'во главе|главн\w* назнач\w*|назнач\w* главн\w*|командир\w*|'
                        r'руководи\w*|возглав\w*|предводител\w*|по профессии|'
                        r'по специальности|по имени|меня зовут|мое имя)\b'),
-    'reason': re.compile(r'\b(?:потому что|оттого что|так как|поэтому|ради|'
+    'reason': re.compile(r'\b(?:because|so that|in order to|therefore|wanted to|had to|besides|afraid)\b|'
+                         r'\b(?:потому что|оттого что|так как|поэтому|ради|'
                          r'с тем чтобы|чтобы|ведь|пришлось|из страха|из-за|'
                          r'по этой причине|кроме того|к тому же|вдобавок|'
                          r'еще и потому|прежде всего|опасал\w*|боял\w*|хотел\w*)\b'),
@@ -19,7 +21,8 @@ _SIGNALS = {
 
 
 # Separate postings keep ordinary cause searches and legacy readers unchanged.
-_TIME = re.compile(r'\b(?:в (?:тот|этот)(?: самый)? (?:миг|момент)|'
+_TIME = re.compile(r'\b(?:at that moment|for a moment|for an instant|briefly|since then|ever since|at first|for the first time|always)\b|'
+                   r'\b(?:в (?:тот|этот)(?: самый)? (?:миг|момент)|'
                    r'на (?:миг|мгновение|секунду|минуту)|в ту (?:минуту|секунду)|'
                    r'только тогда|впервые|ненадолго|на время|вскоре|тут же|'
                    r'с тех пор|уже давно|всегда|годами|наконец)\b')

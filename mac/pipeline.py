@@ -1,4 +1,5 @@
 """Generate on the Mac through Codex or Flash. Source witnesses stay off the reader."""
+from ui_text import ui
 import re
 import edition
 from pathlib import Path
@@ -29,8 +30,8 @@ def bounds(book,args):
 
 def schedule(book,args):
     start,end=bounds(book,args)
-    if not 1<=start<=end<=len(book.by_doc):raise ValueError('Проверьте диапазон разделов EPUB')
-    if not book.blocks:raise ValueError('В книге нет поддерживаемых абзацев')
+    if not 1<=start<=end<=len(book.by_doc):raise ValueError(ui('Проверьте диапазон разделов EPUB', 'Check the EPUB section range'))
+    if not book.blocks:raise ValueError(ui('В книге нет поддерживаемых абзацев', 'No supported paragraphs found'))
     # A model must never see the start of the next scene. The sentinel is
     # never passed as text. It can be opened only on explicit completion.
     if book.blocks[-1].xp!='@end':
@@ -38,7 +39,7 @@ def schedule(book,args):
         book.blocks.append(Block(end+1,0,'@end','@end',''))
     groups,ends=edition.split(book,args,start,end)
     if getattr(args,"cuts",None) is not None or getattr(args,"scenes","auto")=="markers":return groups,ends
-    if not groups:raise ValueError('В диапазоне нет текста')
+    if not groups:raise ValueError(ui('В диапазоне нет текста', 'The selected range contains no text'))
     # A converter can put just the last few lines of a chapter in a new file.
     # Delay the entire episode to the later boundary, never expose the tail early.
     merged=[]
@@ -98,7 +99,7 @@ def generate(book,args,work,groups,ends):
     editor_apply.apply_edits(book,groups,ends,answers,edits,proofs,risks,initial)
     spec=load_guide(book,initial/'reviewed.json')
     if len(spec['guide']['summaries'])!=len(ends):
-        raise ValueError(f'Часть сцен не прошла проверку. См. {initial}/review.md. Сократите --window или смените модель.')
+        raise ValueError(ui(f'Часть сцен не прошла проверку. См. {initial}/review.md. Сократите --window или смените модель.', f'Some episodes failed review. See {initial}/review.md. Reduce --window or choose another model.'))
     if args.deep:
         final.mkdir(exist_ok=True)
         rows=editor_semantic.read(initial,'rows')
@@ -128,6 +129,6 @@ def generate(book,args,work,groups,ends):
     if getattr(args,'world',False):
         import world
         world.generate(book,spec,client)
-    print(f'Новых запросов {client.calls}, из кеша {client.hits}.',flush=True)
+    print(ui(f'Новых запросов {client.calls}, из кеша {client.hits}.', f'New requests {client.calls}, cached {client.hits}.'),flush=True)
     args.calls,args.hits=client.calls,client.hits
     return spec

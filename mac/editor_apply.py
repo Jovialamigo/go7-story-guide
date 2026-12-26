@@ -1,4 +1,5 @@
 """Chronological publication and audit. No title, fixed person IDs or correction table."""
+from ui_text import ui
 from collections import Counter, defaultdict
 import re
 import relations
@@ -8,7 +9,7 @@ from story_recaps import covers
 from story_ru import forms, literal, norm, TYPES
 
 TITLE=re.compile(r'^(?:мистер|миссис|мисс|доктор|сэр|леди|господин|госпожа) ',re.I)
-BAD=re.compile(r'(?i)\b(?:source|section|before|profile|абзац\w*|в (?:этой|данной) сцене не|черновик\w*)\b')
+BAD=re.compile(r'(?i)\b(?:(?:source|section|before|profile)\b(?=\s*(?:[:=\[]|\d+:\d+))|абзац\w*|в (?:этой|данной) сцене не|черновик\w*)\b')
 FATAL=re.compile(r'(?i)\b(?:убил|убит|погиб|умер[лш]|сконча|до смерти|замертво)')
 NAME_WORD=r"(?:[A-Z][A-Za-z-]*[’'][A-Z][a-zA-Z-]+|[A-ZА-ЯЁ][A-Za-zА-Яа-яЁё-]+)"
 MENTION=re.compile(r'\b'+NAME_WORD+r'\b')
@@ -43,7 +44,7 @@ def prose(text,limit):
     text=clean_text(text,140)
     if BAD.search(text):return ''
     text=re.sub(r'\b\d+:\d+\b','',text)
-    parts=re.split(r'(?<=[.!?])\s+(?=[А-ЯЁ])',text)
+    parts=re.split(r'(?<=[.!?])\s+(?=[А-ЯЁA-Z])',text)
     while len(parts)>1 and len(' '.join(parts).split())>limit:parts.pop(0)
     text=clean_text(' '.join(parts),limit)
     return text[:1].upper()+text[1:]
@@ -525,4 +526,4 @@ def apply_edits(book,groups,ends,answers,edits,proofs,risks,output):
     write(output/'reviewed.json',spec)
     write(output/'rows.json',rows)
     print(Counter((a['kind'],a['status']) for a in audit))
-    print(len(spec['guide']['entities']),'персонажей')
+    print(len(spec['guide']['entities']),ui('персонажей', 'characters'))

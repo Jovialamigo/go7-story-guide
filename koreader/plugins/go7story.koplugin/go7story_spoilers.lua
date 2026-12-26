@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- Build a disposable projection. Never edit cached steps or persist a high-water mark.
 local names=require("go7story_names")
 local M={setting="go7story_strict_spoilers"}
@@ -94,7 +95,7 @@ function M.project(view,g,doc,limit,done,updates)
         for _,f in ipairs(rows or {}) do
             if not blocked(f[2]) then
                 local row=f
-                if blocked(f[1]) then row=copy(f);row[1]="Эпизод" end
+                if blocked(f[1]) then row=copy(f);row[1]=tr("Эпизод","Episode") end
                 result[#result+1]=row
             end
         end
@@ -118,8 +119,8 @@ function M.project(view,g,doc,limit,done,updates)
     local function safeEdge(edge)
         if not edge or (safe(edge.forward) and safe(edge.reverse)) then return edge end
         local e=copy(edge)
-        if blocked(e.forward) then e.forward="Связь" end
-        if blocked(e.reverse) then e.reverse="Связь" end
+        if blocked(e.forward) then e.forward=tr("Связь","Connection") end
+        if blocked(e.reverse) then e.reverse=tr("Связь","Connection") end
         return e
     end
     view.relations=keep(view.relations,function(v)

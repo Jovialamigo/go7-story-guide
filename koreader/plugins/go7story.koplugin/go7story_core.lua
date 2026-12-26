@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- Only data generated for these exact EPUB bytes is eligible.
 local names = require("go7story_names")
 local world=require("go7story_world")
@@ -298,10 +299,10 @@ function M.visible(g,doc,xp,done)
 end
 
 function M.episodeLabel(e,i)
-    return (e.section~="" and e.section.." · " or "").."Эпизод "..i
+    return (e.section~="" and e.section.." · " or "")..tr("Эпизод ","Episode ")..i
 end
 function M.episodeText(e)
-    return e.hidden and "Этот пересказ пока скрыт." or e.text
+    return e.hidden and tr("Этот пересказ пока скрыт.","This recap is still hidden.") or e.text
 end
 
 function M.find(view,query)
@@ -326,7 +327,7 @@ end
 function M.personRows(people)
     local results={}
     for _,card in ipairs(people) do
-        local hint=#people>1 and card.role~="" and card.role or "Персонаж"
+        local hint=#people>1 and card.role~="" and card.role or tr("Персонаж","Character")
         results[#results+1]={person=card,label=card.name.." · "..hint}
     end
     return results
@@ -440,17 +441,17 @@ function M.description(c)
     local function add(s) if s and s~="" then body[#body+1]=s end end
     if c.identity~=c.role then add(c.identity) end
     add(c.role)
-    if #c.aliases>0 then add("Другие имена · "..table.concat(c.aliases,", ")) end
+    if #c.aliases>0 then add(tr("Другие имена · ","Also known as · ")..table.concat(c.aliases,", ")) end
     add(c.current)
     for _,fact in ipairs(c.highlights) do
-        local heading=({key="Ключевой факт",relevant="Ранее"})[fact[3]] or "Ранее"
+        local heading=({key=tr("Ключевой факт","Key fact"),relevant=tr("Ранее","Earlier")})[fact[3]] or tr("Ранее","Earlier")
         add(heading.." · "..fact[1].."\n"..fact[2]:gsub(" %(абз%. , –%)",""))
     end
-    if #c.links>0 then add("Связи\n"..table.concat(c.links,"\n")) end
+    if #c.links>0 then add(tr("Связи\n","Relationships\n")..table.concat(c.links,"\n")) end
     if #c.history>0 then
         local past={}
         for i,row in ipairs(c.history) do past[i]=row[1].." · "..row[2] end
-        add("История\n"..table.concat(past,"\n\n"))
+        add(tr("История\n","History\n")..table.concat(past,"\n\n"))
     end
     return table.concat(body,"\n\n")
 end

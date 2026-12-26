@@ -1,3 +1,4 @@
+local tr=require("go7story_i18n").text
 -- Only a model selection goes into KOReader preferences. Credentials and
 -- destinations are always looked up separately using a fixed provider ID.
 local M={preference="go7story_model",choices={},services={}}
@@ -18,21 +19,21 @@ end
 -- Standard USD rates per million tokens, uncached short input / output.
 -- Snapshot 2026-12-24. Flash has off-peak and peak rates.
 local ds=service("deepseek","DeepSeek","Flash")
-M.default=model(ds,"deepseek-flash","DeepSeek Flash","Короткие вопросы и пересказы","$0,15–0,30 / $0,60–1,20")
+M.default=model(ds,"deepseek-flash","DeepSeek Flash",tr("Короткие вопросы и пересказы","Quick questions and recaps"),"$0,15–0,30 / $0,60–1,20")
 local oa=service("openai","OpenAI","Luna, Terra, Sol")
-model(oa,"gpt-6-luna","GPT-6 Luna","Быстрые ответы по тексту","$0,10 / $0,50","none")
-model(oa,"gpt-6.1-terra","GPT-6.1 Terra","Пересказы и вопросы о героях","$1 / $5","none")
-model(oa,"gpt-6.2-sol","GPT-6.2 Sol","Сложные вопросы и мотивы героев","$2 / $10","low")
+model(oa,"gpt-6-luna","GPT-6 Luna",tr("Быстрые ответы по тексту","Fast answers from the text"),"$0,10 / $0,50","none")
+model(oa,"gpt-6.1-terra","GPT-6.1 Terra",tr("Пересказы и вопросы о героях","Recaps and character questions"),"$1 / $5","none")
+model(oa,"gpt-6.2-sol","GPT-6.2 Sol",tr("Сложные вопросы и мотивы героев","Complex questions and motives"),"$2 / $10","low")
 local cl=service("anthropic","Claude","Haiku, Sonnet, Opus")
-model(cl,"claude-haiku-5-5","Claude Haiku 5.5","Быстрый поиск фактов","$0,10 / $0,50","low")
-model(cl,"claude-sonnet-5-6","Claude Sonnet 5.6","Пересказы и анализ событий","$2 / $10","low")
-model(cl,"claude-opus-5-6","Claude Opus 5.6","Подробный разбор сюжетных связей","$4 / $20","medium")
+model(cl,"claude-haiku-5-5","Claude Haiku 5.5",tr("Быстрый поиск фактов","Quick fact lookup"),"$0,10 / $0,50","low")
+model(cl,"claude-sonnet-5-6","Claude Sonnet 5.6",tr("Пересказы и анализ событий","Recaps and event analysis"),"$2 / $10","low")
+model(cl,"claude-opus-5-6","Claude Opus 5.6",tr("Подробный разбор сюжетных связей","Detailed storyline analysis"),"$4 / $20","medium")
 
 -- Keep earlier selections active. No upgrade or change of tariff on load.
 for _,size in ipairs({"mini","nano"}) do
     local id="gpt-5.4-"..size
     models[id]={id=oa.id,name=oa.name,model=id,label="GPT-5.4 "..size,
-        legacy=true,hint="Ранее выбранная модель",effort="none"}
+        legacy=true,hint=tr("Ранее выбранная модель","Previously selected model"),effort="none"}
 end
 
 function M.service(id) return services[id] end

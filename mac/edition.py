@@ -1,4 +1,5 @@
 """Plan episodes in reading order. Explicit EPUB ranges override all heuristics."""
+from ui_text import ui
 import re
 from pathlib import Path
 import json
@@ -35,7 +36,7 @@ def trim(book,start,end):
 def split(book,args,start,end):
     """Preserve paragraph order. A divider unlocks the preceding scene."""
     blocks=[b for i in range(start,end+1) for b in book.by_doc[i]]
-    if not blocks:raise ValueError('В диапазоне нет текста')
+    if not blocks:raise ValueError(ui('В диапазоне нет текста', 'Empty section range'))
     book.first_key=blocks[0].key
     book.story_start=blocks[0].xp
     book.story_end=book.blocks[book.index[blocks[-1].key]+1].xp
@@ -46,12 +47,12 @@ def split(book,args,start,end):
     if cuts is not None:
         indices={b.key:j+1 for j,b in enumerate(blocks)}
         if not isinstance(cuts,list) or not cuts or not all(isinstance(k,str) and k in indices for k in cuts):
-            raise ValueError('Не найдены границы эпизодов в выбранных разделах')
+            raise ValueError(ui('Не найдены границы эпизодов в выбранных разделах', 'No episode boundaries in this range'))
         at=[indices[k] for k in cuts]
-        if sorted(set(at))!=at or at[-1]!=len(blocks):raise ValueError('Проверь порядок и последнюю границу эпизодов')
+        if sorted(set(at))!=at or at[-1]!=len(blocks):raise ValueError(ui('Проверь порядок и последнюю границу эпизодов', 'Check episode order and the final boundary'))
         groups=[blocks[a:b] for a,b in zip([0]+at,at)]
         if any(sum(len(b.text) for b in group)>args.window for group in groups):
-            raise ValueError('Закреплённый эпизод длиннее окна. Увеличь --window.')
+            raise ValueError(ui('Закреплённый эпизод длиннее окна. Увеличь --window.', 'A fixed episode exceeds the window. Increase --window.'))
         return groups,set(cuts)
     if mode=='sections' or (mode=='auto' and not (numbered>=2 and any(map(marker,blocks)))):
         from itertools import groupby
@@ -62,13 +63,13 @@ def split(book,args,start,end):
     pending=[]
     size=0
     for b in blocks:
-        if len(b.text)>args.window:raise ValueError('Абзац длиннее окна. Увеличь --window.')
+        if len(b.text)>args.window:raise ValueError(ui('Абзац длиннее окна. Увеличь --window.', 'Paragraph too long. Increase --window.'))
         heading=b.num==1 and (NUMBERED.match(b.text) or CHAPTER.match(b.text) or
                     (b.doc not in book.continuations and CHAPTER.match(book.titles[b.doc])))
         if pending and (heading or
                         (marker(b) and not marker(pending[-1]))):
             if all(marker(x) for x in pending):
-                if size+len(b.text)>args.window:raise ValueError('Увеличь окно после разделителя')
+                if size+len(b.text)>args.window:raise ValueError(ui('Увеличь окно после разделителя', 'Increase the window after the divider'))
             else:
                 groups.append(pending);pending=[];size=0
         pending.append(b);size+=len(b.text)
@@ -86,25 +87,25 @@ def read_edits(book,path):
 
 def validate(book,data):
     if not isinstance(data,dict) or data.get('sha256')!=book.id:
-        raise ValueError('Файл правок относится к другому EPUB')
+        raise ValueError(ui('Файл правок относится к другому EPUB', 'This edits file belongs to another EPUB'))
     if set(data)-{'sha256','start','end','roles','cuts','merges','checkpoints','recaps','anchors','moments'}:
-        raise ValueError('Неизвестный параметр в файле правок')
+        raise ValueError(ui('Неизвестный параметр в файле правок', 'Unknown option in the edits file'))
     for key in ('start','end'):
-        if key in data and type(data[key]) is not int:raise ValueError('Проверь диапазон в файле правок')
-    if 'roles' in data and type(data['roles']) is not bool:raise ValueError('roles должен быть true или false')
+        if key in data and type(data[key]) is not int:raise ValueError(ui('Проверь диапазон в файле правок', 'Check the range in the edits file'))
+    if 'roles' in data and type(data['roles']) is not bool:raise ValueError(ui('roles должен быть true или false', 'roles must be true or false'))
     for key in ('cuts','merges','checkpoints','anchors','moments'):
-        if key in data and not isinstance(data[key],list):raise ValueError('Ожидался список '+key)
-    if not isinstance(data.get('recaps',{}),dict):raise ValueError('Проверь правки пересказов')
+        if key in data and not isinstance(data[key],list):raise ValueError(ui('Ожидался список ', 'Expected a list for ')+key)
+    if not isinstance(data.get('recaps',{}),dict):raise ValueError(ui('Проверь правки пересказов', 'Check the recap edits'))
     for row in data.get('moments',[]):
         if (not isinstance(row,dict) or row.get('kind') not in ('identity','event')
                 or not all(isinstance(row.get(k),str) and row[k].strip()
                            for k in ('id','name','block','text'))
                 or row['block'] not in book.index):
-            raise ValueError('Проверьте карточку, абзац и текст в moments')
+            raise ValueError(ui('Проверьте карточку, абзац и текст в moments', 'Check the character, paragraph and text in moments'))
     for rule in data.get('merges',[]):
         if not all(isinstance(rule.get(k),str) and rule[k].strip() for k in
                    ('keep','other','witness','at','keep_name','other_name')):
-            raise ValueError('Укажи имена и подтверждение для объединения карточек')
+            raise ValueError(ui('Укажи имена и подтверждение для объединения карточек', 'Provide both names and supporting evidence for the merge'))
 
 def role_prompt(prompt):
     """Opt in to durable role names without loosening the regular name mode."""
@@ -136,7 +137,7 @@ def balanced(blocks, maximum):
     prefix=[0]
     for b in blocks:
         if len(b.text)>maximum:
-            raise ValueError(f'Абзац {b.key} длиннее окна. Увеличьте --window.')
+            raise ValueError(ui(f'Абзац {b.key} длиннее окна. Увеличьте --window.', f'Paragraph {b.key} is too long. Increase --window.'))
         prefix.append(prefix[-1]+len(b.text))
     n=len(blocks)
     need=[0]*(n+1)

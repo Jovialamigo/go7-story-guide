@@ -9,14 +9,14 @@ local function contains(text,words)
         if text:find(word,1,true) then return true end
     end
 end
-local role={"руковод","возглав","главн","назнач","команд","входит","входят","состав","професси","специальност","рассказчик","рассказывает","зовут"}
-local why={"почему","зачем","причин","мотив","для чего","из за чего"}
+local role={"leader","in charge","leads","led by","commander","profession","occupation","narrat","role","member","responsible","руковод","возглав","главн","назнач","команд","входит","входят","состав","професси","специальност","рассказчик","рассказывает","зовут"}
+local why={"why ","reason","motive","motivat","purpose","what made","почему","зачем","причин","мотив","для чего","из за чего"}
 -- A time cue matters only in a passage about a feeling. Keep the two
 -- tests separate: a character's reaction can differ from the question verb.
-local feelings={"эмоци","чувств","настроени","отношени","злит","злил","злост","разозл","сердит","рассер","гнев",
+local feelings={"angry","anger","upset","afraid","fear","feel","felt","emotion","hate","love","mood","sad","happy","reaction","jealous","relief","worried","эмоци","чувств","настроени","отношени","злит","злил","злост","разозл","сердит","рассер","гнев",
     "ярост","раздраж","обид","ненави","презир","презрен","страх","боял","испуг","беспоко","трево","ревно",
     "огорч","расстро","груст","печал","стыд","радост","радов","облегче","счастл","любил","любит","полюб","реакци"}
-local timing={"в тот миг","в этот миг","в тот момент","в этот момент","в тот самый момент","в этот самый момент",
+local timing={"at that moment","for a moment","for an instant","briefly","since then","ever since","at first","for the first time","always","в тот миг","в этот миг","в тот момент","в этот момент","в тот самый момент","в этот самый момент",
     "в ту минуту","в ту секунду","на миг","на мгновение","на секунду","на минуту","только тогда",
     "впервые","ненадолго","на время","вскоре","тут же","с тех пор","уже давно","всегда","годами","наконец"}
 function M.kind(query)
@@ -55,7 +55,7 @@ end
 
 local function direct(key)
     local weight=0
-    if contains(key,{"главн","назнач","возглав","руковод","командир","во главе","предводител"}) then weight=weight+8 end
+    if contains(key,{"in charge","leader","led by","commander","главн","назнач","возглав","руковод","командир","во главе","предводител"}) then weight=weight+8 end
     if contains(key,{"нас было","состоял","в состав","входили в","вошли в","по профессии","по специальности","по имени","меня зовут"}) then weight=weight+8 end
     return weight
 end
@@ -63,8 +63,8 @@ function M.score(kind,key)
     if kind=="role" then return direct(key) end
     if kind=="emotion" then return contains(key,feelings) and contains(key,timing) and 24 or 0 end
     if kind=="reason" then
-        local main=contains(key,{"чтобы","потому","так как","поэтому","пришлось","ради ","из страха","следовало","хотел","боял","опасал"})
-        local extra=contains(key,{"кроме того","к тому же","вдобавок","еще и потому"})
+        local main=contains(key,{"because","so that","in order to","therefore","wanted to","had to","afraid","чтобы","потому","так как","поэтому","пришлось","ради ","из страха","следовало","хотел","боял","опасал"})
+        local extra=contains(key,{"in addition","also","besides","кроме того","к тому же","вдобавок","еще и потому"})
         return (main and 5 or 0)+(extra and 6 or 0)
     end
     return 0
@@ -101,7 +101,7 @@ local function find(kind,ctx,g,v,doc,ranker)
             if bonus>0 and overlap>0 and bonus+overlap>weight
                 and not (ctx.blocked and ctx.blocked(text)) then
                 weight=bonus+overlap
-                best={label="Стр. "..row.page,text=text,n=n}
+                best={label=require("go7story_i18n").text("Стр. ","Page ")..row.page,text=text,n=n}
             end
         end
     end

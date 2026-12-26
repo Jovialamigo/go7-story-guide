@@ -1,8 +1,9 @@
+local tr=require("go7story_i18n").text
 -- Only the prefix assembled by core.visible may reach search, UI or AI.
 local names=require("go7story_names")
 local M={}
-M.labels={place="Место",organization="Организация",object="Предмет",concept="Понятие",plot="Сюжетная линия"}
-M.groups={{"all","Всё"},{"place","Места"},{"organization","Организации"},{"object","Предметы"},{"concept","Понятия"},{"plot","Линии"}}
+M.labels={place=tr("Место","Place"),organization=tr("Организация","Organization"),object=tr("Предмет","Object"),concept=tr("Понятие","Concept"),plot=tr("Сюжетная линия","Storyline")}
+M.groups={{"all",tr("Всё","All")},{"place",tr("Места","Places")},{"organization",tr("Организации","Organizations")},{"object",tr("Предметы","Objects")},{"concept",tr("Понятия","Concepts")},{"plot",tr("Линии","Storylines")}}
 local function has(s,term)
     return term~="" and (" "..s.." "):find(" "..term.." ",1,true)
 end
@@ -71,18 +72,18 @@ function M.search(w,kind,query)
     return result
 end
 function M.detail(w,item)
-    local lines={M.labels[item.kind].." · Эпизод "..item.episode,item.text}
+    local lines={M.labels[item.kind]..tr(" · Эпизод "," · Episode ")..item.episode,item.text}
     local targets,seen={},{}
     for i=#item.links,1,-1 do
         local b=item.links[i]
         local t=w.byid[b.a==item.id and b.b or b.a]
         if not seen[t.id] then targets[#targets+1]=t;seen[t.id]=true end
-        lines[#lines+1]="\nСвязь с «"..t.name.."» · Эпизод "..b.episode
+        lines[#lines+1]=tr("\nСвязь с «","\nConnection to “")..t.name..tr("» · Эпизод ","” · Episode ")..b.episode
         lines[#lines+1]=b.text
     end
     for i=#item.history,1,-1 do
         local v=item.history[i]
-        lines[#lines+1]="\nЭпизод "..v.episode
+        lines[#lines+1]=tr("\nЭпизод ","\nEpisode ")..v.episode
         lines[#lines+1]=v.text
     end
     return table.concat(lines,"\n"),targets
@@ -97,7 +98,7 @@ function M.relevant(w,query,score,limit)
         local i=#candidates+1
         while i>1 and candidates[i-1].weight<weight do i=i-1 end
         if i<=limit then
-            table.insert(candidates,i,{weight=weight,label=label.." · Эпизод "..episode,text=text})
+            table.insert(candidates,i,{weight=weight,label=label..tr(" · Эпизод "," · Episode ")..episode,text=text})
             candidates[limit+1]=nil
         end
     end
@@ -120,8 +121,8 @@ function M.relevant(w,query,score,limit)
         local link=w.byid[b.a].name.." ↔ "..w.byid[b.b].name.." — "..b.text
         local weight=score and score(link) or 0
         if both then weight=weight+28
-        elseif (hits[b.a] or hits[b.b]) and (q:find("связ") or q:find("пересек")) then weight=weight+19 end
-        if weight>=8 then add(weight,"Связь линий",link,b.episode) end
+        elseif (hits[b.a] or hits[b.b]) and (q:find("связ") or q:find("пересек") or q:find("connect") or q:find("intersect") or q:find("link") or q:find("relat")) then weight=weight+19 end
+        if weight>=8 then add(weight,tr("Связь линий","Storyline link"),link,b.episode) end
     end
     return candidates
 end

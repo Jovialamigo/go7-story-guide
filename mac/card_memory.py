@@ -8,7 +8,7 @@ import unicodedata
 
 WORDS = re.compile(r"[а-яёa-z0-9]+(?:-[а-яёa-z0-9]+)*", re.I)
 BREAK = re.compile(r'(?<=[.!?…])\s+(?=[А-ЯЁA-Z0-9«])')
-GENERAL = {'господин','мистер','доктор','сэр','мисс','миссис','отец','мать','брат',
+GENERAL = {'mr','mrs','ms','miss','dr','sir','professor','doctor','господин','мистер','доктор','сэр','мисс','миссис','отец','мать','брат',
            'госпожа','сестра','граф','дядя','тётя','тетя','князь','профессор'}
 ORDINALS = ('первая вторая третья четвёртая пятая шестая седьмая восьмая девятая '
             'десятая одиннадцатая двенадцатая тринадцатая четырнадцатая пятнадцатая '
@@ -27,29 +27,37 @@ def date_heading(book,doc):
     english="january february march april may june july august september october november december".split()
     match=re.fullmatch(r'\(?([а-яa-z]+)\s+([0-9]{4})\)?',value)
     if match and match[1] in english+months:
-        return months[(english+months).index(match[1])%12]+' '+match[2]
+        i=(english+months).index(match[1])%12
+        return (english[i].capitalize() if getattr(book,'guide_language','ru')=='en' else months[i])+' '+match[2]
     return ''
 
 def labels(book,docs):
     """Only output structural labels. Chapter titles may contain spoilers."""
     titles=getattr(book,'titles',{})
     numbers={normal(w):i for i,w in enumerate(ORDINALS,1)}
+    english_numbers = ('one two three four five six seven eight nine ten eleven twelve thirteen '
+                       'fourteen fifteen sixteen seventeen eighteen nineteen twenty').split()
+    numbers.update({w:i for i,w in enumerate(english_numbers,1)})
     out={}
+    en=getattr(book,'guide_language','ru')=='en'
+    sections=('Chapter','Section') if en else ('Глава','Раздел')
+    special={'пролог':('Пролог','Prologue'),'эпилог':('Эпилог','Epilogue')}
+    special.update(prologue=special['пролог'],epilogue=special['эпилог'])
     parent=None
     for doc in range(1,max(docs,default=0)+1):
         title=normal(titles.get(doc,'').strip())
-        if title in ('пролог','эпилог'):
-            parent=title.capitalize()
+        if title in special:
+            parent=special[title][int(en)]
         elif title and not title.isdecimal():
             parent=None
         if doc not in docs:
             continue
-        chapter=re.fullmatch(r'глава\s+([а-я]+|\d+)',title)
+        chapter=re.fullmatch(r'(?:глава|chapter)\s+([а-яa-z]+|\d+)',title)
         if chapter:
             number=chapter[1] if chapter[1].isdigit() else numbers.get(chapter[1])
-            out[doc]=f'Глава {number}' if number else f'Раздел {doc}'
+            out[doc]=f'{sections[0]} {number}' if number else f'{sections[1]} {doc}'
         else:
-            out[doc]=parent or f'Раздел {doc}'
+            out[doc]=parent or f'{sections[1]} {doc}'
         date=date_heading(book,doc)
         if date:out[doc]+=' · '+date
     return out
