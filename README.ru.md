@@ -12,19 +12,17 @@
 
 Язык карточек и пересказов из файла задаётся при создании справочника на Mac в поле **Язык справочника**. Переключение языка плагина сохраняет исходный текст справочника. Интерфейс приложения на Mac следует языку macOS.
 
-Для английской версии скачайте [исходники main](https://github.com/Jovialamigo/go7-story-guide/archive/refs/heads/main.zip). Папку `koreader/plugins/go7story.koplugin` можно сразу скопировать на ридер. Для сборки всех трёх архивов на Mac с установленными инструментами разработчика клонируйте репозиторий через Git и выполните `./desktop/package.sh dist` из его корня. Скрипт берёт файлы из последнего коммита.
-
 ## Что скачать
 
-Архивы опубликованной версии **1.6.1** содержат русский интерфейс. Поддержка английского пока доступна в исходниках.
+**[Story Guide 1.7](https://github.com/Jovialamigo/go7-story-guide/releases/tag/v1.7) поддерживает русский и английский языки.** Установите плагин на ридер. Если у вас уже есть справочник для вашего EPUB, этого достаточно. Для создания справочника на Mac выберите **один** из двух вариантов ниже.
 
-| Задача | Скачать ZIP | Куда распаковать |
-|---|---|---|
-| Открывать справочники на ридере | [Плагин KOReader](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-KOReader.zip) | В `koreader/plugins/` на ридере |
-| Создать справочник в приложении | [Story Guide для Mac](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-Mac-arm64.zip) | В «Программы» на Mac с Apple Silicon и macOS 14+ |
-| Создать справочник через Codex | [Навык Codex](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-Skill.zip) | В `~/.codex/skills/` на Mac, затем откройте новый чат |
+| Скачать | Установка |
+|---|---|
+| [Плагин KOReader](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/Story-Guide-KOReader.zip) | Распакуйте архив и поместите папку `go7story.koplugin` в `koreader/plugins/`. |
+| [Приложение для Mac](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/Story-Guide-Mac-arm64.zip) | Перенесите `Story Guide.app` в «Программы». Требуются Apple Silicon и macOS 14 или новее. |
+| [Навык Codex](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/Story-Guide-Skill.zip) | Поместите папку `go7-story-guide` в `~/.codex/skills/` и откройте новый чат. |
 
-[Последний релиз и контрольные суммы](https://github.com/Jovialamigo/go7-story-guide/releases/latest) · [Что изменилось в 1.6.1](https://github.com/Jovialamigo/go7-story-guide/releases/tag/v1.6.1)
+[Создать справочник](#как-создать-справочник) · [Что изменилось в 1.7](https://github.com/Jovialamigo/go7-story-guide/releases/tag/v1.7) · [Контрольные суммы SHA-256](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/SHA256SUMS)
 
 ## Как выглядит справочник
 
@@ -60,11 +58,11 @@
 
 ## Установка на ридер
 
-1. Полностью закройте KOReader. Скопируйте распакованную папку `go7story.koplugin` в папку плагинов. При обновлении замените её целиком. При переходе с 1.6 на 1.6.1 пересобирать справочники и вводить ключи заново не нужно.
+1. Полностью закройте KOReader. Скопируйте распакованную папку `go7story.koplugin` в `koreader/plugins/`. При обновлении замените её целиком. При переходе с 1.6.1 на 1.7 пересобирать справочники и вводить ключи заново не нужно.
 2. В каталоге данных KOReader создайте папку `storyguides` и скопируйте туда `.go7.json`. Сам EPUB может лежать где угодно.
 3. Откройте EPUB и выберите **Инструменты → Справочник книги**. Если заменили справочник во время чтения, закройте книгу и откройте её снова.
 
-**Пример для BOOX Go 7** · проверено со Story Guide 1.6.1
+**Пример для BOOX Go 7**
 
 ```text
 /sdcard/koreader/

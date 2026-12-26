@@ -1,8 +1,15 @@
 # Как сделать справочник Story Guide на Mac
 
-[English guide](MAC.en.md) · [Установка на ридер](README.ru.md)
+[English guide](MAC.en.md) · [Установка на ридер](https://github.com/Jovialamigo/go7-story-guide/blob/v1.7/README.ru.md#установка-на-ридер)
 
-В `main` выберите **Язык справочника** в приложении или добавьте `--language en` к командам plan, build и compare. Без параметра командная строка сохраняет прежний русский вариант. Для английского используются отдельные папки `output-en`, `comparison-en` и кеш `~/Library/Caches/GO7StoryGuide/en/`. При экспорте и индексации сохранённого файла язык определяется автоматически. В приложении выберите язык исходного справочника. Имена и цитаты остаются на языке EPUB. Перевод уже готового JSON при смене языка интерфейса не выполняется.
+## Быстрый старт
+
+Выберите [приложение для Mac](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/Story-Guide-Mac-arm64.zip) или [навык Codex](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/Story-Guide-Skill.zip). В обоих архивах есть генератор. Понадобятся Python 3.9+ и LuaJIT (`brew install luajit`). Приложение рассчитано на Apple Silicon и macOS 14 или новее.
+
+- **Приложение** — распакуйте `Story Guide.app` в «Программы» и [выберите EPUB](#в-окне-mac).
+- **Codex** — распакуйте папку `go7-story-guide` в `~/.codex/skills/`, откройте новый чат и [попросите составить план](#как-попросить-codex).
+
+Выберите **Язык справочника** в приложении или добавьте `--language en` к командам plan, build и compare. Без параметра командная строка сохраняет прежний русский вариант. Для английского используются отдельные папки `output-en`, `comparison-en` и кеш `~/Library/Caches/GO7StoryGuide/en/`. При экспорте и индексации сохранённого файла язык определяется автоматически. В приложении выберите язык исходного справочника. Имена и цитаты остаются на языке EPUB. Перевод уже готового JSON при смене языка интерфейса не выполняется.
 
 ## Момент знакомства
 
@@ -46,7 +53,7 @@
 {
   "format": "go7.story",
   "version": 1,
-  "generator_version": "1.6.1",
+  "generator_version": "1.7.0",
   "features": ["characters", "identity", "recaps"]
 }
 ```
@@ -162,7 +169,7 @@
 
 ## Как попросить Codex
 
-Распакуй архив навыка из [релиза](https://github.com/Jovialamigo/go7-story-guide/releases/latest) в `~/.codex/skills/`. Проверь, что файл находится по пути `~/.codex/skills/go7-story-guide/SKILL.md`. В архив включён генератор. Приложение для Mac устанавливать отдельно не требуется. Для обновления сначала перенеси старую папку навыка в резервную копию за пределами каталога skills.
+Распакуй архив навыка из [релиза](https://github.com/Jovialamigo/go7-story-guide/releases/tag/v1.7) в `~/.codex/skills/`. Проверь, что файл находится по пути `~/.codex/skills/go7-story-guide/SKILL.md`. В архив включён генератор. Приложение для Mac устанавливать отдельно не требуется. Для обновления сначала перенеси старую папку навыка в резервную копию за пределами каталога skills.
 
 Открой новый чат Codex, приложи EPUB или укажи путь и напиши
 

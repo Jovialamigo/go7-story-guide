@@ -8,29 +8,23 @@ Character cards, relationships, mentions and episode recaps **work offline**. Th
 
 ## Get started
 
-**English support is on `main`.** The [published 1.6.1 packages](https://github.com/Jovialamigo/go7-story-guide/releases/tag/v1.6.1) still use the Russian interface. To try the bilingual version now, choose the path that fits your setup.
+**[Story Guide 1.7](https://github.com/Jovialamigo/go7-story-guide/releases/tag/v1.7) supports English and Russian.** Install the plugin on your reader. If you already have a guide for your EPUB, [skip to reader setup](#install-on-your-reader). To make a guide, choose **one** of the two Mac options.
 
-- **I already have a guide.** [Download the source ZIP](https://github.com/Jovialamigo/go7-story-guide/archive/refs/heads/main.zip), extract it and [install the plugin](#install-on-your-reader). You can copy the plugin folder directly.
-- **I need a guide.** Use the [Mac app, Codex skill or command line](MAC.en.md) with the exact EPUB you read. Planning runs locally. Generating new material sends the selected text to the model you choose.
+| Download | Installation |
+|---|---|
+| [KOReader plugin](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/Story-Guide-KOReader.zip) | Unzip and copy `go7story.koplugin` into `koreader/plugins/`. |
+| [Mac app](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/Story-Guide-Mac-arm64.zip) | Move `Story Guide.app` to Applications. Requires Apple Silicon and macOS 14 or later. |
+| [Codex skill](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/Story-Guide-Skill.zip) | Place `go7-story-guide` in `~/.codex/skills/` and start a new chat. |
+
+Both Mac options include the generator and require Python 3.9+ and LuaJIT (`brew install luajit`). The app is signed locally and has no Apple notarization. [Create a guide](MAC.en.md#choose-a-workflow) from the exact EPUB you read. Planning is local. Generation sends selected text to the provider and may incur charges.
+
+[Release notes](https://github.com/Jovialamigo/go7-story-guide/releases/tag/v1.7) · [SHA-256 checksums](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/SHA256SUMS)
 
 ### Choose a language
 
 Go to **Settings → Story Guide → Language**. Choose **Follow KOReader** (default), **English** or **Русский**. Menus and new AI responses switch immediately. KOReader keeps its own language. In automatic mode, a Russian locale selects Russian and other locales select English.
 
 The Mac app follows macOS. Choose **Guide language** separately when building a guide. Switching the plugin language keeps existing cards and episode recaps in their original language.
-
-<details>
-<summary>Download version 1.6.1 with the Russian interface</summary>
-
-| Package | Install in |
-|---|---|
-| [KOReader plugin](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-KOReader.zip) | `koreader/plugins/` |
-| [Mac app](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-Mac-arm64.zip) | Applications on Apple Silicon, macOS 14 or later |
-| [Codex skill](https://github.com/Jovialamigo/go7-story-guide/releases/latest/download/Story-Guide-Skill.zip) | `~/.codex/skills/`, then start a new chat |
-
-[Release notes and checksums](https://github.com/Jovialamigo/go7-story-guide/releases/latest)
-
-</details>
 
 ## A look inside
 
@@ -55,8 +49,8 @@ We captured these screens on a BOOX Go 7 using *The Narrows Light*, a short stor
 
 ## Install on your reader
 
-1. Quit KOReader. Copy the entire `go7story.koplugin` folder from `koreader/plugins/` into your reader’s KOReader plugins folder. Replace the old folder when upgrading.
-2. Create `storyguides` in KOReader’s data folder. Copy your `.go7.json` file there. Keep **one guide per EPUB edition** on the reader. The EPUB itself can live anywhere.
+1. Quit KOReader. Unzip the plugin and copy the entire `go7story.koplugin` folder into `koreader/plugins/`. When upgrading from 1.6.1, replace that folder and keep your guides, settings and API keys.
+2. Create `storyguides` in KOReader’s data folder. Copy your `.go7.json` file there. On the Mac, look next to the EPUB in `output-en/koreader/storyguides/` for English or `output/koreader/storyguides/` for Russian. Keep **one guide per EPUB edition** on the reader. The EPUB itself can live anywhere.
 3. Open the EPUB and choose **Tools → Story Guide**. If you replace the guide while reading, close and reopen the book.
 
 Example layout on BOOX Go 7

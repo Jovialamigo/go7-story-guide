@@ -1,20 +1,32 @@
 # Make a Story Guide on Mac
 
-[Русский](MAC.md) · [Reader setup](README.md#install-on-your-reader)
+[Русский](MAC.md) · [Reader setup](https://github.com/Jovialamigo/go7-story-guide/blob/v1.7/README.md#install-on-your-reader)
 
 Use the same EPUB file on the Mac and reader. Story Guide matches the file by its SHA-256 digest. The book’s language, your guide language and your reader’s interface can all be different. Names and quoted evidence keep their original spelling.
 
-## Set up the bilingual version
+## Install Story Guide 1.7
+
+Choose one package. Both include the generator and require Python 3.9 or later and LuaJIT (`brew install luajit`).
+
+- [Mac app](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/Story-Guide-Mac-arm64.zip) — Move `Story Guide.app` to Applications. Requires Apple Silicon and macOS 14 or later. The app is signed locally and has no Apple notarization.
+- [Codex skill](https://github.com/Jovialamigo/go7-story-guide/releases/download/v1.7/Story-Guide-Skill.zip) — Unzip into `~/.codex/skills/`. Check that `~/.codex/skills/go7-story-guide/SKILL.md` exists and open a new chat.
+
+[Choose a workflow](#choose-a-workflow) below to make a guide.
+
+<details>
+<summary>Optional build from source</summary>
 
 The command line needs Python 3.9 or later and LuaJIT. The app requires macOS 14 or later. To build the app and archives, install Apple’s Command Line Tools and use a Git checkout. If you use Homebrew, you can install LuaJIT with `brew install luajit`.
 
 ```sh
-git clone https://github.com/Jovialamigo/go7-story-guide.git
+git clone --branch v1.7 https://github.com/Jovialamigo/go7-story-guide.git
 cd go7-story-guide
 ./desktop/package.sh dist
 ```
 
-The script builds from the checked-out commit. Pick a fresh output directory if `dist` already contains packages. Unzip the Mac app into Applications or unzip `Story-Guide-Skill.zip` into `~/.codex/skills/` and start a new Codex chat. Both include the generator. The app is signed locally and has no Apple notarization. You can also run `./go7` directly from the checkout.
+The script builds from the checked-out commit. Pick a fresh output directory if `dist` already contains packages. You can also run `./go7` directly from the checkout.
+
+</details>
 
 ## Choose a workflow
 
