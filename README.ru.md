@@ -28,18 +28,22 @@
 
 ## Как выглядит справочник
 
-| Карточка персонажа | Упоминания в тексте | Настройки |
+| Персонажи | Карточка персонажа | Упоминания |
 |:---:|:---:|:---:|
-| [![Карточка Элейн с последними событиями и кнопкой истории](docs/screenshots/character.png)](docs/screenshots/character.png) | [![Список упоминаний Веры с номерами страниц и отрывками](docs/screenshots/mentions-demo.png)](docs/screenshots/mentions-demo.png) | [![Выбор модели, глубины пересказа и защиты от спойлеров](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
+| [![Список персонажей с поиском и краткими описаниями](docs/screenshots/ru/characters.png)](docs/screenshots/ru/characters.png) | [![Кто такая Вера, что с ней произошло и с кем она связана](docs/screenshots/ru/character.png)](docs/screenshots/ru/character.png) | [![Отрывки с упоминаниями Веры и номерами страниц](docs/screenshots/ru/mentions.png)](docs/screenshots/ru/mentions.png) |
 
-Карточка и настройки сняты на BOOX Go 7. В центре — демонстрация списка упоминаний на вымышленном тексте. Нажмите на изображение, чтобы увеличить.
+Снимки сделаны на BOOX Go 7. Для примера мы придумали историю «Огни пролива» и составили к ней справочник. Нажмите на снимок, чтобы увеличить его.
 
 <details>
-<summary>Показать связи персонажа и пересказ на BOOX · спойлеры к «Мёртвой зоне», глава 14</summary>
+<summary>Показать мир книги, пересказ, настройки и выбор языка</summary>
 
-| Связи персонажа | На чём я остановился? |
+| Мир книги | На чём я остановился? |
 |:---:|:---:|
-| [![Полная карточка персонажа со списком связей](docs/screenshots/relationships.png)](docs/screenshots/relationships.png) | [![Пересказ эпизода и кнопки уточнения и просмотра истории](docs/screenshots/recap.png)](docs/screenshots/recap.png) |
+| [![Места, предметы, организации, понятия и сюжетные линии](docs/screenshots/ru/world.png)](docs/screenshots/ru/world.png) | [![Пересказ последнего завершённого эпизода к странице 84](docs/screenshots/ru/recap.png)](docs/screenshots/ru/recap.png) |
+
+| Настройки | Язык |
+|:---:|:---:|
+| [![Провайдер ИИ, длина пересказа, защита от спойлеров и подчёркивание имён](docs/screenshots/ru/settings.png)](docs/screenshots/ru/settings.png) | [![Выбор языка Story Guide с активным русским интерфейсом](docs/screenshots/ru/language.png)](docs/screenshots/ru/language.png) |
 
 </details>
 

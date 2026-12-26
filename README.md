@@ -34,18 +34,22 @@ The Mac app follows macOS. Choose **Guide language** separately when building a 
 
 ## A look inside
 
-| Character card | Mentions | Settings |
+| Characters | Character card | Mentions |
 |:---:|:---:|:---:|
-| [![Elaine’s card and recent events](docs/screenshots/character.png)](docs/screenshots/character.png) | [![Mentions with excerpts and page numbers](docs/screenshots/mentions-demo.png)](docs/screenshots/mentions-demo.png) | [![Model, recap and spoiler settings](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
+| [![Searchable list of characters and their roles](docs/screenshots/en/characters.png)](docs/screenshots/en/characters.png) | [![Vera’s background, recent events and relationships](docs/screenshots/en/character.png)](docs/screenshots/en/character.png) | [![Passages mentioning Vera, with page numbers](docs/screenshots/en/mentions.png)](docs/screenshots/en/mentions.png) |
 
-These images show the Russian interface. The card and settings are from a BOOX Go 7. The middle image is a demonstration with fictional text.
+We captured these screens on a BOOX Go 7 using *The Narrows Light*, a short story we wrote for this demo. Select any image to enlarge it.
 
 <details>
-<summary>Relationships and recap on BOOX · spoilers for chapter 14 of The Dead Zone</summary>
+<summary>Explore the story world, recap, settings and language options</summary>
 
-| Relationships | Where did I leave off? |
+| Story world | Where did I leave off? |
 |:---:|:---:|
-| [![Character relationships](docs/screenshots/relationships.png)](docs/screenshots/relationships.png) | [![Episode recap with history and AI options](docs/screenshots/recap.png)](docs/screenshots/recap.png) |
+| [![Places, objects, organizations, concepts and storylines](docs/screenshots/en/world.png)](docs/screenshots/en/world.png) | [![Recap of the last completed episode at page 84](docs/screenshots/en/recap.png)](docs/screenshots/en/recap.png) |
+
+| Settings | Language |
+|:---:|:---:|
+| [![AI provider, recap length, spoiler protection and name underlining](docs/screenshots/en/settings.png)](docs/screenshots/en/settings.png) | [![Story Guide language options with English selected](docs/screenshots/en/language.png)](docs/screenshots/en/language.png) |
 
 </details>
 
