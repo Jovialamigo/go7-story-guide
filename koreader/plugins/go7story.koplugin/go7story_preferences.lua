@@ -23,7 +23,9 @@ function Preferences:go(page)
     UI:setDirty(self,"ui")
 end
 function Preferences:onBack()
-    if self.page=="home" then UI:close(self) else self:go("home") end
+    if self.page=="home" then UI:close(self)
+    elseif self.page=="models" and self.viaServices then self:go("services")
+    else self:go("home") end
     return true
 end
 function Preferences:onSwipe(_,g)
@@ -94,17 +96,22 @@ function Preferences:home()
     self:heading("Настройки")
     local y=self:section("ИИ ДЛЯ ВОПРОСОВ И ПЕРЕСКАЗОВ",self.top)
     local p=providers.selected()
-    local h=self.compact and 42 or 56
-    self:row(y,h,"Модель",p and p.label or "Выбрать",function() self:go("models") end)
+    local h=math.min(54,math.floor((self.height-y-self.group-8)/10))
+    self:row(y,h,"Провайдер",p and p.name or "Выбрать",function() self:go("services") end)
     self:line(y+h)
+    self:row(y+h,h,"Модель",p and p.label or "Выбрать",function()
+        if not p then return self:go("services") end
+        self:showModels(providers.service(p.id),false)
+    end)
+    self:line(y+2*h)
     if p then
-        self:row(y+h,h,"Ключ API",status[key.status(p.id)],function() self:go("key") end)
+        self:row(y+2*h,h,"Ключ API",status[key.status(p.id)],function() self:go("key") end)
     else
-        self:row(y+h,h,"Ключ API","Сначала выберите модель")
+        self:row(y+2*h,h,"Ключ API","Сначала выберите модель")
     end
-    y=self:section("НА ЧЁМ Я ОСТАНОВИЛСЯ?",y+2*h+(self.compact and 4 or 8))
+    y=self:section("НА ЧЁМ Я ОСТАНОВИЛСЯ?",y+3*h+4)
     local current=settings.selectedDepth()
-    local size=math.min(74,math.floor((self.height-y-3*h-8)/#settings.modes))
+    local size=math.min(74,math.floor((self.height-y-3*h-4)/#settings.modes))
     for i,mode in ipairs(settings.modes) do
         if i>1 then self:line(y) end
         self:option(y,size,mode[2],size>=49 and mode[3] or nil,mode==current,function()
@@ -120,7 +127,7 @@ function Preferences:home()
     self:text(strict and "Строгая" or "Обычная",self.width-156,y,134,h,18,false,"right")
     self:hit(0,y,self.width,h,function()
         G_reader_settings:saveSetting(spoilers.setting,not strict)
-        self.owner.underlines=nil
+        self.owner:refreshSpoilers(self)
         self:refresh()
         if self.owner.ui.view then UI:setDirty(self.owner.ui,"full") end
         UI:show(require("ui/widget/infomessage"):new{timeout=3,text=not strict
@@ -220,33 +227,67 @@ function Preferences:guides()
     end
 end
 
-function Preferences:models()
-    self:heading("Модель ИИ")
+function Preferences:showModels(service,viaServices)
+    self.service,self.viaServices=service,viaServices
+    self:go("models")
+end
+
+function Preferences:services()
+    self:heading("Провайдер ИИ")
+    local y,w=self.top,self.width
     local current=providers.selected()
-    local y=self.top
-    local groups,previous=0
-    for _,p in ipairs(providers.choices) do
-        if p.id~=previous then groups=groups+1;previous=p.id end
-    end
-    local gap=self.compact and 6 or 18
-    local space=self.height-y-self.group*groups-gap*(groups-1)-8
-    local h=math.min(74,math.floor(space/#providers.choices))
-    previous=nil
-    for _,p in ipairs(providers.choices) do
-        if p.id~=previous then
-            if previous then y=y+gap end
-            y=self:section(p.name.."  ·  "..groupStatus[key.status(p.id)],y)
-            previous=p.id
-        else
-            self:line(y)
-        end
-        self:option(y,h,p.label,nil,p==current,function()
-            if self.closed then return end
-            if p~=providers.selected() then G_reader_settings:saveSetting(providers.preference,p.model) end
-            self:go("home")
-        end)
+    local h=self.compact and 76 or 92
+    for _,s in ipairs(providers.services) do
+        self:line(y)
+        local active=current and current.id==s.id
+        self:text(s.name,22,y+h/2-27,w-265,28,21,true)
+        self:text(groupStatus[key.status(s.id)],w-250,y+h/2-27,188,28,17,false,"right")
+        self:text(s.summary,22,y+h/2+2,w-87,25,17,false,nil,BB.COLOR_GRAY_3)
+        if active then self:icon("check",w-35,y+h/2,23)
+        else self:icon("chevron.right",w-35,y+h/2,20) end
+        self:hit(0,y,w,h,function() self:showModels(s,true) end)
         y=y+h
     end
+    self:line(y,true)
+    self:paragraph("Выберите провайдера, затем модель. У каждого провайдера свой ключ API.",22,y+17,w-44,100,18)
+end
+
+function Preferences:models()
+    local s=self.service
+    local current=providers.selected()
+    if not s then return self:go("services") end
+    self:heading("Модели · "..s.name)
+    local y=self:section("ВХОД / ВЫХОД  ·  ЗА 1 МЛН ТОКЕНОВ",self.top)
+    local w=self.width
+    local active=current and current.id==s.id and current
+    local legacy=active and active.legacy
+    local extra=s.id~="deepseek"
+    local count=#s.models+(legacy and 1 or 0)+(extra and 1 or 0)
+    local h=math.min(98,math.floor((self.height-y-82)/count))
+    local function choose(p)
+        if self.closed or self.page~="models" or self.service~=s or self.owner.askjob then return end
+        providers.choose(p)
+        self:go("home")
+    end
+    local function entry(p)
+        self:option(y,h,p.label,p.hint,p==current,function() choose(p) end)
+        if p.price then self:text(p.price,215,y+h/2-24,w-289,25,17,false,"right") end
+        y=y+h
+        self:line(y)
+    end
+    for _,p in ipairs(s.models) do entry(p) end
+    if legacy then entry(active) end
+    if extra then
+        local custom=active and active.custom
+        self:option(y,h,"Своя модель",custom and active.model or "Ввести ID модели "..s.name,custom,function()
+            settings.editModel(self.owner,s,custom and active.model,choose)
+        end)
+        y=y+h
+        self:line(y,true)
+    end
+    local foot=extra and "Примерные цены без кеша. Для своей модели уточните тариф у провайдера."
+        or "Цена без кеша зависит от времени запроса. Для DeepSeek используется только Flash."
+    self:paragraph(foot,22,y+13,w-44,self.height-y-16,16)
 end
 
 function Preferences:keyPage()
@@ -290,6 +331,7 @@ function Preferences:build()
         self.group=self.compact and 27 or 35
     end
     if self.page=="guides" then self:guides()
+    elseif self.page=="services" then self:services()
     elseif self.page=="models" then self:models()
     elseif self.page=="key" then self:keyPage()
     else self:home() end

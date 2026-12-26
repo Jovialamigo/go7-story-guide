@@ -36,15 +36,19 @@ local function cast(view,fragments)
             elseif owners[term]~=p then owners[term]=false end
         end
     end
-    local pages={}
-    for i,f in ipairs(fragments) do pages[i]=" "..names.key(f.text).." " end
+    local weak=names.weakNames(view.people)
+    local pages,hits={},{}
+    for i,f in ipairs(fragments) do
+        pages[i]=" "..names.key(f.text).." "
+        if weak then hits[i]=weak(f.text) end
+    end
     for i,p in ipairs(view.people) do
         local terms,score={},0
         for _,term in ipairs(p.terms) do
-            if #term>=5 and owners[term]==p then terms[#terms+1]=term end
+            if owners[term]==p and names.substantive(term) then terms[#terms+1]=term end
         end
         for j,text in ipairs(pages) do
-            if occurs(text,terms) then score=score+2+(j==#pages and 1 or 0) end
+            if (hits[j] and hits[j][p]) or occurs(text,terms) then score=score+2+(j==#pages and 1 or 0) end
         end
         if score>0 then people[#people+1]={p=p,terms=terms,score=score,order=i} end
     end
@@ -126,7 +130,7 @@ local function sources(view,fragments,level)
         for j=1,math.min(4,#people) do
             if occurs(text,people[j].terms) then score=score+5-j end
         end
-        if score>0 or #people==0 then ranked[#ranked+1]={i=i,score=score} end
+        if not view.history[i].hidden and (score>0 or #people==0) then ranked[#ranked+1]={i=i,score=score} end
     end
     table.sort(ranked,function(a,b)
         if a.score==b.score then return a.i>b.i end
@@ -137,12 +141,12 @@ local function sources(view,fragments,level)
     table.sort(ids)
     for _,i in ipairs(ids) do
         local e=view.history[i]
-        add("recap",e.section.." · Эпизод "..i,cut(e.text,920))
+        add("recap",core.episodeLabel(e,i),cut(e.text,920))
     end
     for i=1,math.min(#people,level.cards) do
         local p=people[i].p
         if people[i].score>=4 or i==1 then
-            add("person","Карточка · "..p.name,cut(p.name.."\n"..p.role.."\n"..p.current,650))
+            add("person","Карточка · "..p.name,cut(core.cardContext(p),650))
         end
     end
     local extra,outcome=background(view,people,level,ids)
@@ -160,6 +164,38 @@ local function sources(view,fragments,level)
     end
     return rows,#extra>0 or outcome~=nil or #world>0
 end
+-- Apply this extra sufficiency check only after redaction. Headings,
+-- bare numbers and unfinished pronouns must not trigger a paid recap.
+local headings={["глава"]=true,["часть"]=true,["книга"]=true,["раздел"]=true,
+    chapter=true,part=true,book=true,section=true}
+local incomplete={}
+for w in ("он она они оно я мы вы ты это его ее их а и в к с на но что или не из у для he she it they i we you and or the a an of to"):gmatch("%S+") do
+    incomplete[w]=true
+end
+local function scene(s)
+    local key=names.key(s)
+    local first=key:match("^%S+")
+    if not first or headings[first] or key:match("^[%d ]+$") or key:match("^[ivxlcdm]+$") then return false end
+    local last=key:match("%S+$")
+    if incomplete[last] then return false end
+    return first~=key or s:find("[.!?]")~=nil
+end
+
+-- Keep only a continuous suffix after the last blocked sentence. Iterate
+-- over terminators so an unpunctuated page is still processed linearly.
+local function safeTail(s,blocked)
+    local start,from,hasScene=1,1,false
+    for after in s:gmatch("[.!?]+%s+()") do
+        local sentence=s:sub(from,after-1)
+        if blocked(sentence) then start,hasScene=after,false
+        elseif scene(sentence) then hasScene=true end
+        from=after
+    end
+    local tail=s:sub(start)
+    if (hasScene or scene(s:sub(from))) and not blocked(tail) then return tail end
+    return ""
+end
+
 function M.collect(g,doc,xp,page,depth,profile)
     depth=depth or "standard"
     local level=assert(levels[depth])
@@ -199,12 +235,23 @@ function M.collect(g,doc,xp,page,depth,profile)
         local s=doc:getTextFromXPointers(a,b,false)
         if type(s)~="string" then return nil,"anchor" end
         s=s:gsub("%s+"," "):match("^%s*(.-)%s*$")
-        if #s>0 and not (view.blocked and view.blocked(s)) then
+        local gap=view.blocked and view.blocked(s)
+        if gap then
+            s=safeTail(s,view.blocked)
+            if s=="" then
+                local usable=false
+                for _,fragment in ipairs(fragments) do
+                    if scene(fragment.text) then usable=true;break end
+                end
+                if not usable then return nil,"hidden" end
+            end
+        end
+        if #s>0 then
             s=cut(s,level.bytes-bytes,true)
             table.insert(fragments,1,{text=s,page=i})
             bytes=bytes+#s
         end
-        if bytes>=level.bytes-300 or cmp~=1 then break end
+        if gap or bytes>=level.bytes-300 or cmp~=1 then break end
         b=a
     end
     local rows,has_story=sources(view,fragments,level)
@@ -212,21 +259,30 @@ function M.collect(g,doc,xp,page,depth,profile)
     if #rows==0 then return nil,"early" end
     local ctx={strict=view.strict or false,blocked=view.blocked,resume=true,depth=depth,limit=limit,page=page,first=fragments[1] and fragments[1].page,
         last=view.history[#view.history],has_story=has_story}
-    if has_story then
-        -- Check actual escaped UTF-8 bytes. Drop background before sacrificing
-        -- the last page. Do this before preview, identity and citation checks.
-        local api=require("go7story_api")
-        while #api.payload(ctx,rows,profile)>30000 do
-            local recap,background,outcome
-            for i,r in ipairs(rows) do
-                if r.kind=="resolve" then outcome=i;break end
-                if r.kind=="recap" then recap=recap or i end
-                if r.kind~="page" then background=i end
-            end
-            local drop=outcome or recap or background
-            if not drop then return nil,"size" end
+    -- Measure the provider-specific body after both layers of JSON escaping.
+    -- Keep the most recent text and ensure citations match the final ordering.
+    local api=require("go7story_api")
+    while #api.payload(ctx,rows,profile)>api.maxBytes do
+        local recap,background,outcome
+        for i,r in ipairs(rows) do
+            if r.kind=="resolve" then outcome=i;break end
+            if r.kind=="recap" then recap=recap or i end
+            if r.kind~="page" then background=i end
+        end
+        local drop=outcome or recap or background
+        if not drop and #rows>1 then drop=1 end
+        if drop then
+            if rows[drop].kind=="page" then table.remove(fragments,1);ctx.first=fragments[1].page end
             table.remove(rows,drop)
             for i=drop,#rows do rows[i].id=i end
+        elseif rows[1] and rows[1].kind=="page" and #rows[1].text>128 then
+            rows[1].text=cut(rows[1].text,math.floor(#rows[1].text*.8),true)
+        else return nil,"size" end
+        if not rows[1] then return nil,"size" end
+        ctx.has_story=false
+        for _,r in ipairs(rows) do
+            if r.kind=="page" then break end
+            if r.kind~="recap" and r.kind~="person" then ctx.has_story=true end
         end
     end
     return ctx,rows
@@ -237,60 +293,23 @@ function M.valid(t)
         and boundary(t.doc,t.xp,t.page)==t.ctx.limit
 end
 
--- Cache only a validated answer and a digest. Never store source pages,
--- prompts, keys, titles, or raw positions. One bounded app-private file.
-function M.identity(sha,xp,ctx,rows,profile)
-    local model=(profile or require("go7story_providers").default).model
-    local inputs={ctx.strict and "go7.resume.v3.strict" or "go7.resume.v3",model,ctx.depth,sha,xp,ctx.limit,ctx.page}
+-- Only the verified page boundary affects the material. The live cursor is
+-- still checked separately while preparing, sending and showing a result.
+function M.identity(sha,xp,ctx,rows,profile,legacy)
+    profile=profile or require("go7story_providers").default
+    local model=profile.selection or profile.model
+    local inputs
+    if legacy then
+        inputs={ctx.strict and "go7.resume.v3.strict" or "go7.resume.v3",model,ctx.depth,sha,xp,ctx.limit,ctx.page}
+    else
+        inputs={"go7.resume.v4",profile.id,model,ctx.depth,sha,ctx.limit,ctx.page,ctx.strict==true,ctx.has_story==true}
+    end
     for _,r in ipairs(rows) do inputs[#inputs+1]={r.kind,r.label,r.text} end
     return require("ffi/sha2").sha256(json.encode(inputs))
 end
-local function path()
-    local name=require("go7story_key").path()
-    return name and name:match("^(.+)/[^/]+$").."/go7story-resume-v1.json"
-end
-local function load(p)
-    local f=io.open(p,"rb")
-    if not f then return {} end
-    local text=f:read(131073)
-    f:close()
-    if not text or #text>131072 then return {} end
-    local ok,items=pcall(json.decode,text)
-    if ok and type(items)=="table" and #items<=16 then return items end
-    return {}
-end
-local function valid(item)
-    return type(item)=="table" and type(item.id)=="string" and #item.id==64
-        and type(item.answer)=="string" and #item.answer<=3800
-end
-function M.cached(id)
-    local p=path()
-    if not p then return end
-    for _,row in ipairs(load(p)) do
-        if valid(row) and row.id==id then return row.answer end
-    end
-end
-function M.store(id,answer)
-    local p=path()
-    if not p then return false end
-    local items={}
-    if answer then
-        local row={id=id,answer=answer}
-        if not valid(row) then return false end
-        items[1]=row
-    end
-    for _,row in ipairs(load(p)) do
-        if valid(row) and row.id~=id and #items<16 then items[#items+1]=row end
-    end
-    local tmp=p..".new"
-    local f=io.open(tmp,"wb")
-    if not f then return false end
-    local wrote=f:write(json.encode(items))
-    local closed=f:close()
-    if wrote and closed and os.rename(tmp,p) then return true end
-    os.remove(tmp)
-    return false
-end
+local cache=require("go7story_cache")
+M.cached=cache.recap
+M.store=cache.storeRecap
 
 function M.instruction(depth,last,has_story)
     local context=has_story and [[Сведения world поясняют мир и пересечения линий. Бери их только для понимания текущей сцены. Мотив motive относится к указанному эпизоду. Используй его, только если он помогает понять нынешний поступок. В cause показаны причина и установленное следствие. В thread вопрос оставался открытым на момент разметки. В resolve дан уже известный исход. Учитывай его как событие прошлого и не описывай решённый вопрос как открытый. Не предсказывай развязку. Сверяй все сведения с последними страницами, которые могут изменить прежнее положение. Не повторяй устаревшие намерения. Не упоминай номера и типы источников в тексте.

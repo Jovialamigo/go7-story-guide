@@ -1,5 +1,5 @@
 """Capabilities describe exported data, never the selected model or build flags."""
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 FIELDS = ("generator_version", "features")
 
 

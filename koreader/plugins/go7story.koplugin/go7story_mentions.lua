@@ -65,7 +65,7 @@ function M.list(g,view,doc,limit,focus,question)
     if question then
         local q=" "..names.key(question).." "
         for term,item in pairs(forms) do
-            if item and q:find(" "..term.." ",1,true) then wanted[item]=true end
+            if item and names.termPosition(question,term,q) then wanted[item]=true end
         end
     end
     local hits,by,terms={},{},{}
@@ -113,7 +113,7 @@ function M.excerpt(row,width)
     local text=row.text:gsub("И\204\134","Й"):gsub("и\204\134","й")
     local starts,offsets={},{}
     local norm=" "..names.key(text,nil,starts).." "
-    local pos=norm:find(" "..row.term.." ",1,true)
+    local pos=names.termPosition(text,row.term,norm)
     if not pos then return "" end
     for i in text:gmatch("()[%z\1-\127\194-\244][\128-\191]*") do offsets[#offsets+1]=i end
     if #offsets<=width then return text end
@@ -161,14 +161,14 @@ end
 
 local function read(g,doc,limit,hit)
     local row=paragraph(g,doc,limit,hit.n)
-    if not row or not (" "..names.key(row.text).." "):find(" "..hit.term.." ",1,true) then return end
+    if not row or not names.termPosition(row.text,hit.term) then return end
     local a,b=row.xp,g.mentions.points[hit.n+1]
     local target=a
     if hit.offset>0 and a:match("/text%(%)%.0$") then
         local hint=a:sub(1,-2)..hit.offset
         if doc:isXPointerInDocument(hint) and doc:compareXPointers(a,hint)==1 and doc:compareXPointers(hint,b)==1 then
             local tail=doc:getTextFromXPointers(hint,b,false)
-            if type(tail)=="string" and (names.key(tail).." "):find(hit.term.." ",1,true)==1 then target=hint end
+            if type(tail)=="string" and names.termPosition(tail,hit.term)==1 then target=hint end
         end
     end
     local page=doc:getPageFromXPointer(target)

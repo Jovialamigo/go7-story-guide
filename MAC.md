@@ -42,7 +42,7 @@
 {
   "format": "go7.story",
   "version": 1,
-  "generator_version": "1.6.0",
+  "generator_version": "1.6.1",
   "features": ["characters", "identity", "recaps"]
 }
 ```

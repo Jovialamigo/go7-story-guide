@@ -1,6 +1,6 @@
 -- Simulate KOReader's event loop and IPC without accessing a device, book or key.
-package.path="koreader/plugins/go7story.koplugin/?.lua;"..package.path
-local class={new=function(_,t) return t end}
+package.path="mac/lua/?.lua;koreader/plugins/go7story.koplugin/?.lua;"..package.path
+local class={new=function(_,t) t.onShowKeyboard=function()end;return t end}
 for _,id in ipairs({"inputdialog","infomessage","buttondialog","textviewer"}) do
     package.loaded["ui/widget/"..id]=class
 end
@@ -28,7 +28,7 @@ package.loaded["ui/uimanager"]=ui
 package.loaded.go7story_context={}
 package.loaded.go7story_core={position=function() return "xp",s.page end}
 package.loaded.go7story_key={get=function(id) return "fixture-"..id end}
-package.loaded.go7story_api={payload=function(_,_,profile)return profile.model end,
+package.loaded.go7story_api={maxBytes=30000,payload=function(_,_,profile)return profile.model end,
     request=function(token,body,_,_,profile)
     assert(s.network and token=="fixture-"..profile.id and body==profile.model)
     s.recipient=profile
@@ -67,16 +67,16 @@ wifi.call=function(op)
     end
     error(op)
 end
-local function preview(opts)
+local function request(opts)
     reset(opts)
     local doc={}
     local owner={ui={document=doc,rolling={}},track=function(_,w) s.dialog=w end}
     local t={owner=owner,doc=doc,page=42,xp="xp",ctx={question="test"},
         sources={{id=1,label="Карточка",text="Факт"}}}
-    ask.preview(t)
-    assert(s.dialog.text=="test\n\n1. Карточка\nФакт")
-    assert(s.loans==0 and s.started==0)
-    s.dialog.buttons_table[1][2].callback()
+    t.profile=require("go7story_providers").selected()
+    ask.send(t)
+    ask.send(t)
+    assert(not s.dialog or s.dialog.input=="test")
     return owner
 end
 local function finished(n)
@@ -90,15 +90,13 @@ local reader={ui={document=doc,rolling={}},track=function(_,w) s.dialog=w end}
 local recap={owner=reader,doc=doc,page=42,xp="xp",sources={{label="Стр. 41",text="Факт"}},
     resume={title="На чём я остановился?",valid=function() return true end},
     ctx={resume=true,first=41,last={section="Глава 2",text="Текст эпизода."}}}
-ask.preview(recap)
-assert(s.dialog.text=="DeepSeek Flash · 1 платный запрос\n\nСтр. 41\nФакт")
-local stale=s.dialog.buttons_table[1][2]
-s.dialog.buttons_table[1][1].callback()
-stale.callback()
-assert(not s.loan and s.send==0 and s.dialog.closed)
-ask.preview(recap)
-assert(s.dialog.buttons_table[1][2].text=="Отправить")
-s.dialog.buttons_table[1][2].callback()
+recap.profile=require("go7story_providers").selected()
+recap.ctx.first=nil
+ask.send(recap)
+assert(not s.loan and s.send==0 and not reader.askjob and not s.dialog)
+recap.ctx.first=41
+ask.send(recap)
+assert(not s.dialog)
 local loading=s.shown
 assert(loading.title=="Готовлю пересказ…" and s.loan)
 s.network=true
@@ -107,37 +105,58 @@ assert(s.shown==loading and not loading.closed and s.started==1)
 loading.buttons[1][1].callback()
 finished(1)
 assert(loading.closed and not reader.askjob)
-local owner=preview()
+-- A successful recap goes straight to the result. Inspecting its sources
+-- and returning must neither reconnect nor replay a stale request.
+reset({response='ok {"short":"Ответ","detail":""}'})
+local fresh={}
+for k,v in pairs(recap) do fresh[k]=v end
+fresh.epoch=reader.epoch
+fresh.sent,fresh.started,fresh.waiting=nil,nil,nil
+fresh.resume.decode=function(body)return body end
+fresh.resume.store=function()s.stored=true;return true end
+ask.send(fresh)
+s.network=true;finished(1)
+assert(s.stored and s.dialog.text=="Ответ" and not reader.askjob)
+s.dialog.buttons_table[1][1].callback()
+assert(s.dialog.text=="Стр. 41\nФакт")
+s.dialog.buttons_table[1][1].callback()
+ask.send(fresh)
+assert(s.dialog.text=="Ответ" and s.send==1 and s.loans==1 and not reader.askjob)
+local owner=request()
 assert(s.loan and s.send==0)
 s.network=true;finished(1)
 assert(s.dialog.text:find("Answer") and not owner.askjob)
+s.dialog.buttons_table[1][1].callback()
+assert(s.dialog.title:find("Источники") and s.dialog.text=="1. Карточка\nФакт")
+s.dialog.buttons_table[1][1].callback()
+assert(s.dialog.text:find("Answer") and s.send==1)
 for _,options in ipairs({{network=true,radio=true},{missing=true,network=true,radio=true}}) do
-    preview(options);drain()
+    request(options);drain()
     assert(s.send==1 and s.finishes==0 and s.radio and s.loans==0)
 end
 for _,options in ipairs({{denied=true},{missing=true},{demand=false},{loan=true,network=true},{changing=true}}) do
-    preview(options);drain()
+    request(options);drain()
     assert(s.send==0 and s.finishes==0 and s.loans==0)
 end
 for _,p in ipairs(require("go7story_providers").choices) do
     G_reader_settings={readSetting=function() return p.model end}
-    preview()
+    request()
     s.network=true
     finished(1)
     assert(s.recipient==p and s.dialog.title:find(p.label,1,true))
 end
 G_reader_settings=nil
-preview();finished(0);assert(s.now>=15)
-owner=preview();s.shown.buttons[1][1].callback();ask.cancel(owner);finished(0)
-preview();s.page=41;finished(0)
-preview();G_reader_settings={readSetting=function()return "gpt-5.4-mini" end}
+request();finished(0);assert(s.now>=15)
+owner=request();s.shown.buttons[1][1].callback();ask.cancel(owner);finished(0)
+request();s.page=41;finished(0)
+request();G_reader_settings={readSetting=function()return "gpt-5.4-mini" end}
 s.network=true;finished(0)
 G_reader_settings=nil
-preview();s.demand=false;finished(0)
-preview({response="http429"});s.network=true;finished(1)
-preview({noChild=true});s.network=true;finished(0)
-preview({hanging=true});s.network=true;finished(1);assert(s.stopped==1)
-preview({radio=true});s.network=true;drain();assert(s.send==1 and s.finishes==0)
-preview({refused=true});s.network=true;drain();assert(s.finishes==1 and s.loan)
-owner=preview();s.now=61;drain();assert(s.finishes==0 and s.send==0)
-print("OK: Wi-Fi paths, preview offline, ownership, cancellation, errors, timers")
+request();s.demand=false;finished(0)
+request({response="http429"});s.network=true;finished(1);assert(s.dialog.input=="test")
+request({noChild=true});s.network=true;finished(0)
+request({hanging=true});s.network=true;finished(1);assert(s.stopped==1)
+request({radio=true});s.network=true;drain();assert(s.send==1 and s.finishes==0)
+request({refused=true});s.network=true;drain();assert(s.finishes==1 and s.loan)
+owner=request();s.now=61;drain();assert(s.finishes==0 and s.send==0)
+print("OK: Wi-Fi paths, direct send, ownership, cancellation, errors, timers")

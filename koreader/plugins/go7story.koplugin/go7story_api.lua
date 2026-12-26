@@ -1,7 +1,7 @@
 -- Only the worker opens a connection. No redirects, configurable proxy,
 -- unverified fallback, automatic retries, request logs or local transcripts.
 local json=require("dkjson")
-local M={}
+local M={maxBytes=30000}
 local providers=require("go7story_providers")
 local endpoints={
     deepseek={host="api.deepseek.com",path="/chat/completions"},
@@ -34,11 +34,17 @@ function M.payload(ctx,sources,p)
     local input=json.encode(data)
     local system=ctx.resume and require("go7story_resume").instruction(ctx.depth,#sources,ctx.has_story) or instruction
     local tokens=ctx.resume and 950 or 520
+    -- Total output includes reasoning. Leave room for it without changing
+    -- the requested length of the visible answer or the DeepSeek payload.
+    if p.effort=="medium" then tokens=ctx.resume and 4096 or 3072
+    elseif p.effort=="low" or p.custom then tokens=ctx.resume and 2560 or 2048 end
     if p.id=="openai" then
         return json.encode{model=p.model,store=false,instructions=system,input=input,
+            reasoning=p.effort and {effort=p.effort},
             max_output_tokens=tokens,text={format={type="json_object"}}}
     elseif p.id=="anthropic" then
         return json.encode{model=p.model,system=system.." Верни только JSON без Markdown.",
+            output_config=p.effort and {effort=p.effort},
             max_tokens=tokens,messages={{role="user",content=input}}}
     end
     assert(p.id=="deepseek")
@@ -86,7 +92,12 @@ local function extract(reply,p)
 end
 
 function M.answer(raw,sources,resume,p)
-    local body=parse(extract(parse(raw),p or providers.default))
+    local reply=parse(raw)
+    p=p or providers.default
+    if reply and ((p.id=="anthropic" and reply.stop_reason=="max_tokens")
+        or (p.id=="openai" and reply.status=="incomplete" and type(reply.incomplete_details)=="table"
+        and reply.incomplete_details.reason=="max_output_tokens")) then return nil,"truncated" end
+    local body=parse(extract(reply,p))
     if type(body)~="table" then return end
     if resume then
         if body.unknown==true then return nil,"unknown" end

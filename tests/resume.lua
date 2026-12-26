@@ -142,6 +142,44 @@ assert(heavyctx.has_story and #api.payload(heavyctx,large)<=30000)
 assert(large[#large].label=="Стр. 15")
 for i,row in ipairs(large) do assert(row.id==i) end
 doc.getTextFromXPointers=getter
+-- Escaping alone can exceed the output budget, even without story rows.
+do
+    local bare={steps={step(1,"John",20,"Гость")}}
+    local card=bare.steps[1].changes[1]
+    card.identity="Смотритель маяка"
+    card.terms={"john"}
+    doc.getTextFromXPointers=function()return "John arrived." end
+    local function person()
+        local _,list=R.collect(bare,doc,xp(165),16,"recent")
+        for _,r in ipairs(list)do if r.kind=="person" then return r.text end end
+    end
+    assert(person():find(card.identity))
+    card.role=card.identity
+    local _,copies=person():gsub(card.identity,"")
+    assert(copies==1)
+    doc.getTextFromXPointers=function()return "Johnson arrived." end
+    assert(not person())
+    doc.getTextFromXPointers=function()return "John arrived." end
+    local other=step(2,"John",40,"Коллега")
+    other.changes[1].terms={"john"}
+    other.order={1,2}
+    bare.steps[2]=other
+    assert(not person())
+    bare.steps[2]=nil
+    for _,amount in ipairs({1600,20000}) do
+        doc.getTextFromXPointers=function(_,a,b)
+            assert(idx(b)<=160)
+            return string.rep('"',amount).."КОНЕЦ"..idx(a)
+        end
+        for _,profile in ipairs(require("go7story_providers").choices) do
+            local c,list=R.collect(bare,doc,xp(165),16,"long",profile)
+            assert(not c.has_story and #api.payload(c,list,profile)<=api.maxBytes)
+            assert(list[#list].kind=="page" and list[#list].text:find("КОНЕЦ150"))
+            for i,r in ipairs(list) do assert(r.id==i) end
+        end
+    end
+    doc.getTextFromXPointers=getter
+end
 local orig=doc.getPageXPointer
 doc.getPageXPointer=function(_,i) if i==12 then return xp(161) end return xp(10*i) end
 assert(not R.collect(g,doc,xp(165),16))
@@ -230,7 +268,15 @@ do
     function doc:getCurrentPage()return self.p end
     local reader={ui={document=doc,rolling={current_page=16,getLastProgress=doc.getXPointer}},
         cache={sha="sha"},read=function()return g end,track=function(_,w)shown=w end}
+    local oldID=R.identity("sha",xp(165),ctx,rows,nil,true)
+    assert(oldID~=id and R.store(oldID,encoded) and R.store(id,nil) and not R.cached(id))
+    local rename=os.rename
+    os.rename=function()return nil,"simulated storage error" end
     ask.resume(reader)
+    os.rename=rename
+    assert(R.cached(oldID)==encoded and not R.cached(id))
+    ask.resume(reader)
+    assert(R.cached(id)==encoded and not R.cached(oldID))
     assert(shown.text=="Текст" and shown.buttons_table[1][1].text=="Подробнее")
     shown.buttons_table[1][1].callback()
     assert(shown.text:find("Детали"))
@@ -239,13 +285,45 @@ do
     shown.buttons_table[1][1].callback()
     assert(shown.text:find("Детали"))
     reader.cache.sha="other"
+    local count=0
+    local send=ask.send
+    ask.send=function(t)
+        count=count+1
+        local body=json.encode(t.sources)
+        assert(t.ctx.first and body:find("Стр. 15") and not body:find("ТЕКУЩАЯ"))
+        ask.showResume(t,"invalid",true)
+    end
+    ask.resume(reader,function()return false end)
+    assert(count==0)
     ask.resume(reader)
-    assert(shown.title:find("Источники") and shown.text:find("1 платный запрос"))
-    assert(shown.text:find("Стр. 15") and not shown.text:find("ТЕКУЩАЯ"))
-    assert(shown.buttons_table[1][2].text=="Отправить")
-    shown.buttons_table[1][1].callback()
-    assert(shown.closed and not reader.askjob)
+    assert(count==1 and shown.text:find("Не удалось проверить пересказ") and not reader.askjob)
+    -- A full cache must migrate without evicting any unvisited entries.
+    ask.send=function() error("repeat paid request") end
+    for _,direction in ipairs({-1,1}) do
+        local old,new={},{}
+        for i=1,16 do
+            local sha="book"..direction.."."..i
+            old[i]=R.identity(sha,xp(165),ctx,rows,nil,true)
+            new[i]=R.identity(sha,xp(165),ctx,rows)
+            assert(R.store(old[i],encoded))
+        end
+        for pass=1,2 do
+            for j=1,16 do
+                local i=direction==1 and j or 17-j
+                reader.cache.sha="book"..direction.."."..i
+                ask.resume(reader)
+                assert(not R.cached(old[i]) and R.cached(new[i])==encoded)
+            end
+        end
+    end
+    assert(R.store(id,encoded))
+    ask.send=send
 end
+local providers=require("go7story_providers")
+local function customCache(id)
+    return R.identity("sha",xp(165),ctx,rows,assert(providers.custom(id,"reader-test")))
+end
+assert(customCache("anthropic")~=customCache("openai"))
 local idsByModel={}
 for _,model in ipairs(require("go7story_providers").choices) do
     local mid=R.identity("sha",xp(165),ctx,rows,model)
@@ -254,7 +332,7 @@ for _,model in ipairs(require("go7story_providers").choices) do
     if model.id=="deepseek" then assert(mid==id) else assert(not R.cached(mid)) end
 end
 assert(not R.cached(R.identity("different",xp(165),ctx,rows)))
-assert(not R.cached(R.identity("sha",xp(164),ctx,rows)))
+assert(R.cached(R.identity("sha",xp(164),ctx,rows))==encoded)
 local ctx2,rows2=R.collect(g,doc,xp(165),16)
 assert(R.cached(R.identity("sha",xp(165),ctx2,rows2))==encoded)
 rows2[1].text="Правка"

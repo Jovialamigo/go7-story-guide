@@ -82,9 +82,34 @@ assert(c.recent and #c.facts==2 and d.reads==2 and c.facts[1].text=="Утро." 
 assert(body:find("109") and body:find("110") and not body:find("потеряно"))
 assert(not query("Что произошло недавно с Верой?").recent)
 assert(not query("Что произошло?","p").recent)
-c,body=query("Где письмо?")
-assert(c.timeline and c.first==2 and c.stop==4 and d.reads==2 and body:find("двери"))
+c,body=query("Где осталось письмо?")
+assert(c.timeline and c.first==2 and c.stop==4 and d.reads==4 and body:find("двери"))
+local indexed=g.mentions
 g.mentions=nil
+c,body=query("Где письмо?")
+assert(body:find("двери"))
+text[109]="Письмо написал Борис."
+c,body=query("Кто написал письмо?")
+assert(body:find("Борис") and d.reads==4)
+text[3]="Письмо написал другой человек."
+c,body=query("Кто написал письмо?")
+assert(body:find("Борис") and d.reads==4)
+text[3]="Письмо осталось у двери."
+text[109]="Вера помогла Вере."
+text[77]="Письмо написал Роман."
+c,body=query("Кто написал письмо?")
+assert(body:find("Роман") and not c.timeline)
+g.mentions=indexed
+c,body=query("Кто написал письмо?")
+assert(body:find("Роман") and not c.timeline,"weak indexed hit lost the answer")
+c,body=query("Где письмо?")
+assert(not c.timeline and body:find("Роман"),"single word restricted search")
+g.mentions=nil
+text[77]="Вера помогла Вере."
+text[3]="Ничего."
+text[100]="Письмо оказалось в сумке."
+c,body=query("Где письмо?")
+assert(not c.timeline and body:find("сумке") and d.reads>2)
 assert(query("Где Вера?").fragments[1].text:find("Вера"))
 assert(query("Что произошло недавно?").recent and d.reads==2)
 print("Joint scenes, adjacent dialogue, topic, recency, budget, fallback and spoiler boundary OK")
@@ -119,3 +144,46 @@ fd.limit=3;v.history={}
 local back,oldbody=feeling("Почему Вера рассердилась?")
 assert(not back.direct and not oldbody:find("В тот момент"))
 print("Emotional scope, legacy lookup, future and rollback OK")
+
+v.history={}
+v.strict=true
+v.blocked=function(s)return s:find("Майя",1,true)~=nil end
+local guarded=fixture({"ЗАПРЕТ","Майя ждёт.","Вера нашла ключ.","На улице Майя.","ЗАПРЕТ"},5)
+local result=guarded("Что нашла Вера?")
+local safe=require("dkjson").encode(C.sources(result))
+assert(safe:find("ключ") and not safe:find("Майя"),"blocked neighbours discarded a safe hit")
+local half=fixture({"ЗАПРЕТ","Утро.","Вера нашла ключ.","Майя ждёт.","ЗАПРЕТ"},5)
+local part=half("Что нашла Вера?")
+assert(part.fragments[1].text:find("Утро") and not part.fragments[1].text:find("Майя"))
+local unsafe=fixture({"ЗАПРЕТ","Майя и Вера нашли ключ.","ЗАПРЕТ"},3)
+assert(not require("dkjson").encode(C.sources(unsafe("Что нашла Вера?"))):find("Майя"))
+v.strict=false;v.blocked=nil
+for _,name in ipairs({"Will","May"}) do
+    local term=name:lower()
+    v.people={card("p",name,{term})}
+    local lines={"ЗАПРЕТ",name.." entered the station."}
+    for i=3,21 do lines[i]="I "..term.." take train number "..i.."." end
+    lines[22]="ЗАПРЕТ"
+    local selectPassages,_,guide=fixture(lines,22)
+    local named=selectPassages("Кто такой "..name.."?")
+    assert(#named.fragments==1 and named.fragments[1].n==2,name.." confused with verb")
+    for _,question in ipairs({"I "..term.." leave.",name.." you come?"}) do
+        local auxiliary=selectPassages(question)
+        assert(#auxiliary.cards==0 and #auxiliary.fragments==0,"verb treated as "..name)
+    end
+    local focus=selectPassages("Где он?","p")
+    assert(#focus.fragments==1 and focus.fragments[1].n==2)
+    if name=="May" then assert(#selectPassages("May 15?").fragments==0) end
+    guide.mentions=nil
+    local plain=selectPassages("Кто такой "..name.."?")
+    assert(#plain.fragments==1 and plain.fragments[1].label=="Стр. 2")
+end
+print("Strict context, topic fallback with index and ambiguous names OK")
+
+v.people={}
+local picture=fixture({"ЗАПРЕТ","Подпись к рисунку."," \n\t","ЗАПРЕТ"},4)
+local recent=picture("Что случилось недавно?")
+assert(#recent.fragments==1 and recent.fragments[1].label=="Стр. 2","blank illustration became a source")
+local empty=fixture({"ЗАПРЕТ","\n","  ","ЗАПРЕТ"},4)
+assert(#C.sources(empty("Что случилось недавно?"))==0,"empty pages must not trigger a question")
+print("Image-only pages excluded from recent sources OK")

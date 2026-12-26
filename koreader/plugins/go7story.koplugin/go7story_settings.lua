@@ -1,4 +1,4 @@
--- Only the model ID and recap preference go into KOReader's shared settings.
+-- The provider and model ID are preferences, never credentials.
 -- Never prefill the editor with a saved credential, even in password mode.
 local UI=require("ui/uimanager")
 local Input=require("ui/widget/inputdialog")
@@ -73,6 +73,30 @@ function M.editKey(owner,back,p)
     dialog:onShowKeyboard()
 end
 
+
+function M.editModel(owner,service,current,choose)
+    local dialog
+    local function cancel()
+        if owner.dialogs[dialog] then UI:close(dialog) end
+    end
+    local function save()
+        if not owner.dialogs[dialog] then return end
+        local p=providers.custom(service.id,dialog:getInputText())
+        if not p then return note("Проверьте ID модели "..service.name..". Не вставляйте ключ или адрес сервера.") end
+        UI:close(dialog)
+        choose(p)
+    end
+    local api=service.id=="openai" and "Responses API" or "Messages API"
+    dialog=Input:new{
+        title="Своя модель · "..service.name,
+        input=current or "",input_hint="ID модели",input_type="text",
+        description="Нужна текстовая модель с поддержкой "..api..". Введите только ID, без ключа и адреса сервера.",
+        buttons={{{text="Отмена",id="close",callback=cancel},
+            {text="Выбрать",is_enter_default=true,callback=save}}},
+    }
+    owner:track(dialog)
+    dialog:onShowKeyboard()
+end
 
 M.modes=modes
 M.unavailable=unavailable

@@ -3,7 +3,8 @@
 package.path="koreader/plugins/go7story.koplugin/?.lua;mac/lua/?.lua;"..package.path
 local class={new=function(self,t)return t end}
 for _,id in ipairs({"inputdialog","infomessage","buttondialog","textviewer"}) do package.loaded["ui/widget/"..id]=class end
-package.loaded["ui/uimanager"]={show=function()end,close=function()end,scheduleIn=function(_,_,f) f() end}
+package.loaded["ui/uimanager"]={show=function()end,close=function(_,w)if w.owner then w.owner.dialogs[w]=nil end end,scheduleIn=function(_,_,f) f() end}
+package.loaded.go7story_key={status=function()return "saved" end}
 local ask=require("go7story_ask")
 local g={start=25,steps={{xp=32,changes={},order={},recap="Иван вышел из дома.",section="1"},{xp=43,changes={},order={},recap="Иван ушёл. CURRENT_FACT",section="2"}}}
 local d={at=45}
@@ -19,13 +20,28 @@ function d:getTextFromXPointers(a,b)
     return "Иван встретил Катю. PART"..a
 end
 local owner={ui={document=d,rolling={current_page=4,getLastProgress=function()return d.at end}},read=function()return g end,
- track=function(self,t) self.preview=t.text end}
+ dialogs={},track=function(self,t)
+    self.dialogs[t]=true
+    self.input=t
+    t.owner=self
+    t.getInputText=function()return t.input end
+    t.onShowKeyboard=function()end
+ end}
+ask.send=function(t)
+    assert(not owner.payload,"duplicate request")
+    owner.payload=require("dkjson").encode(t.sources)
+end
 local function query(start,expected)
-    owner.preview=nil
+    owner.payload=nil
     g.start=start
-    ask.prepare(owner,nil,"Где Иван?")
-    assert(owner.preview and not owner.preview:find("BLURB") and not owner.preview:find("CURRENT_FACT"))
-    assert(owner.preview:find(expected),owner.preview)
+    ask.open(owner,nil,"Где Иван?")
+    local send=owner.input.buttons[1][2]
+    assert(send.text=="Отправить" and not owner.payload)
+    send.callback()
+    send.callback()
+    assert(not next(owner.dialogs),"unexpected preview")
+    assert(owner.payload and not owner.payload:find("BLURB") and not owner.payload:find("CURRENT_FACT"))
+    assert(owner.payload:find(expected),owner.payload)
 end
 query(25,"PART25")
 query(nil,"PART32")

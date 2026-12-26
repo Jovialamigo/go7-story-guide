@@ -297,6 +297,13 @@ function M.visible(g,doc,xp,done)
         story=story,world=index},g,doc,xp,done,updates)
 end
 
+function M.episodeLabel(e,i)
+    return (e.section~="" and e.section.." · " or "").."Эпизод "..i
+end
+function M.episodeText(e)
+    return e.hidden and "Этот пересказ пока скрыт." or e.text
+end
+
 function M.find(view,query)
     local key=names.key(query)
     local results={}
@@ -346,7 +353,7 @@ function M.lookup(view,query)
         for i=#view.history,1,-1 do
             local e=view.history[i]
             if (" "..names.key(e.text).." "):find(" "..key.." ",1,true) then
-                results[#results+1]={episode=i,label=e.section.." · Эпизод "..i}
+                results[#results+1]={episode=i,label=M.episodeLabel(e,i)}
             end
         end
     end
@@ -409,6 +416,23 @@ end
 function M.intro(c)
     if c.identity and c.identity~="" then return c.identity end
     return c.role or ""
+end
+
+-- Call only on projected cards. Identity is sometimes identical to the role.
+function M.cardContext(c,details)
+    local parts,seen={},{}
+    local function add(text)
+        if not text or text=="" then return end
+        local k=names.key(text)
+        if not seen[k] then parts[#parts+1]=text;seen[k]=true end
+    end
+    add(c.name)
+    add(c.identity)
+    add(c.role)
+    if details then add(table.concat(c.aliases,", ")) end
+    add(c.current)
+    if details then for _,line in ipairs(c.links) do add(line) end end
+    return table.concat(parts,"\n")
 end
 
 function M.description(c)

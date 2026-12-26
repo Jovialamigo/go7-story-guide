@@ -126,6 +126,7 @@ local function quick(owner,hit,box)
         local person=#people==1 and people[1] or nil
         local panel=require("go7story_screen"):new{
             owner=owner,view=view,guide=guide,doc=doc,xp=xp,page=page,total=doc:getPageCount(),
+            limit=hit.start,atStart=true,
             book=owner.ui.doc_props and owner.ui.doc_props.title or doc.file:match("([^/]+)$"),
             person=person,direct=person~=nil,
         }
@@ -151,7 +152,7 @@ local function draw(layer,bb,x,y)
     if not xp then return end
     local start=core.pageStart(doc,xp,page)
     if not start then return end
-    local guide=owner:read()
+    local guide=owner:read(true)
     if not guide then return end
     local state=owner.underlines
     if not state or state.xp~=xp or state.page~=page or state.guide~=guide or state.start~=start then

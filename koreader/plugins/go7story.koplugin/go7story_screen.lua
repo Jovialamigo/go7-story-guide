@@ -49,6 +49,26 @@ function Panel:init()
     self:build()
 end
 
+function Panel:reloadView()
+    local ui=self.owner.ui
+    if self.closed or not self.limit or self.doc~=ui.document or self.owner:read()~=self.guide
+        or (ui.kosync and ui.kosync.go7_applying) then return end
+    local x,n=core.position(self.doc,ui.rolling)
+    if not x or x~=self.xp or n~=self.page then return end
+    local bound=x
+    if self.atStart then bound=core.pageStart(self.doc,x,n) end
+    if bound~=self.limit then return end
+    local view=core.visible(self.guide,self.doc,bound,self.done)
+    if not view then return end
+    self.view=view
+    self.person,self.direct,self.stack,self.linkpage=nil,nil,{},1
+    self.query,self.worldQuery,self.category="","",world.groups[1]
+    self.pages={people=1,events=1,world=1}
+    if self.tab=="world" and #view.world.list==0 then self.tab="people" end
+    self:refresh()
+    return true
+end
+
 function Panel:clearLayout()
     for _,op in ipairs(self.ops or {}) do if op.widget then op.widget:free() end end
     self.ops,self.zones={},{}
@@ -194,7 +214,7 @@ function Panel:episode(i,direct)
         UI:close(dialog)
         self:episode(i+delta,direct)
     end
-    dialog=Viewer:new{title=e.section.." · Эпизод "..i,text=e.text,show_menu=false,
+    dialog=Viewer:new{title=core.episodeLabel(e,i),text=core.episodeText(e),show_menu=false,
         close_callback=function() if direct and not self.closed then UI:close(self) end end,
         buttons_table={{
             {text="← Раньше",enabled=i>1,callback=function() step(-1) end},
@@ -393,8 +413,8 @@ function Panel:list()
             self:text(row.name,22,at+height/2-27,w-82,29,20,true)
             self:text(role(row),22,at+height/2+2,w-82,25,16,false,nil,BB.COLOR_GRAY_3)
         else
-            self:text(row.section.." · Эпизод "..index,22,at+4,w-82,29,19,true)
-            self:paragraph(row.text,22,at+34,w-82,height-39,16)
+            self:text(core.episodeLabel(row,index),22,at+4,w-82,29,19,true)
+            self:paragraph(core.episodeText(row),22,at+34,w-82,height-39,16)
         end
         self:icon("chevron.right",w-32,at+height/2,22)
         self:hit(0,at,w,height,function()

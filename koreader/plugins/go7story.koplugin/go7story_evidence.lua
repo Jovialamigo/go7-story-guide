@@ -98,7 +98,8 @@ local function find(kind,ctx,g,v,doc,ranker)
             -- Use the visible recap as a second query within this episode.
             if sceneScore and (kind~="emotion" or overlap>0) then overlap=overlap+math.min(12,sceneScore(text,key)) end
             local bonus=M.score(kind,key)
-            if bonus>0 and overlap>0 and bonus+overlap>weight then
+            if bonus>0 and overlap>0 and bonus+overlap>weight
+                and not (ctx.blocked and ctx.blocked(text)) then
                 weight=bonus+overlap
                 best={label="Стр. "..row.page,text=text,n=n}
             end

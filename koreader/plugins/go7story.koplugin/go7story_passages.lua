@@ -60,7 +60,7 @@ local function fragment(xp)
     return type(xp)=="string" and xp:match("^/body/DocFragment%[(%d+)%]")
 end
 
-local function window(get,h)
+local function window(get,h,blocked)
     local row=get(h.n)
     if not row then return end
     local center=row.text
@@ -68,7 +68,7 @@ local function window(get,h)
         center=piece(index.excerpt({text=center,term=h.term},490),1100)
     end
     local key=" "..names.key(center).." "
-    if not key:find(" "..h.term.." ",1,true) then return end
+    if not names.termPosition(center,h.term,key) then return end
     local left,right="",""
     local space=1100-#center-2
     if space>=8 then
@@ -79,7 +79,9 @@ local function window(get,h)
         right=piece(right,space-#left,false)
     end
     local text=(left~="" and left.."\n" or "")..center..(right~="" and "\n"..right or "")
-    return row.page,text,key,left~="" or right~=""
+    -- A multi-word hidden name can straddle two otherwise safe paragraphs.
+    if blocked and blocked(text) then text,left,right=center,"","" end
+    return row.page,text,center,left~="" or right~=""
 end
 
 function M.find(ctx,g,view,doc,focus,ranker)
@@ -88,19 +90,23 @@ function M.find(ctx,g,view,doc,focus,ranker)
     local keywords=ranker(ctx.question,nil,terms)
     local cache={}
     local function get(n)
-        if cache[n]==nil then cache[n]=index.paragraph(g,doc,ctx.limit,n) or false end
+        if cache[n]==nil then
+            local row=index.paragraph(g,doc,ctx.limit,n)
+            if row and ctx.blocked and ctx.blocked(row.text) then row=nil end
+            cache[n]=row or false
+        end
         return cache[n]
     end
     local ranked={}
     for _,h in ipairs(sample(hits)) do
-        local page,text,center,extended=window(get,h)
+        local page,text,center,extended=window(get,h,ctx.blocked)
         if text then
             local direct,all={},{}
             local key=" "..names.key(text).." "
+            local centerKey=extended and (" "..names.key(center).." ") or key
             for term,item in pairs(terms) do
-                local pattern=" "..term.." "
-                if center:find(pattern,1,true) then direct[item]=true end
-                if key:find(pattern,1,true) then all[item]=true end
+                if names.termPosition(center,term,centerKey) then direct[item]=true;all[item]=true
+                elseif extended and names.termPosition(text,term,key) then all[item]=true end
             end
             local count=size(all)
             -- Count each entity once. A keyword in a neighbouring reply

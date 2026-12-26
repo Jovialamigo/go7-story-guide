@@ -186,14 +186,38 @@ assert(key.get()==two and key.status()=="saved")
 assert(key.path()==temp and not key.path("../other"))
 local secret="sk-proj-"..one
 local claude="sk-ant-"..two
-press("Модель");press("GPT-5.4 mini")
+local providers=require("go7story_providers")
+press("Провайдер");press("OpenAI")
+assert(has("GPT-6 Luna") and has("$1 / $5") and has("Своя модель") and not model)
+top():onBack();assert(top().page=="services" and not model)
+press("OpenAI");press("Своя модель");press("Отмена")
+assert(not model and top().page=="models")
+press("Своя модель")
+for _,bad in ipairs({secret,claude,"","x y","https://example.invalid","claude-sonnet-5-6","../bad","bad\\id","one\ntwo",string.rep("a",129)}) do
+    top().input=bad;press("Выбрать")
+    assert(not model and top().keyboard and #active==2)
+end
+top().input=" ft:gpt-test:unit:abc ";press("Выбрать")
+local custom=providers.selected()
+assert(custom.custom and custom.model=="ft:gpt-test:unit:abc" and custom.id=="openai")
+assert(custom==providers.selected() and has(custom.model) and not key.get("openai"))
+press("Модель");press("Своя модель");assert(top().input==custom.model)
+top().input="gpt-6.1-terra";press("Выбрать")
+assert(not providers.selected().custom and model=="gpt-6.1-terra")
+press("close")
+model="gpt-5.4-mini";open();press("Модель");assert(has("Ранее выбранная модель"))
+top():onBack();assert(model=="gpt-5.4-mini")
 assert(has("GPT-5.4 mini") and has("Добавить"))
 press("Ключ API")
 press("Добавить");top().input=claude;press("Сохранить")
 assert(not key.get("openai") and top().keyboard)
 top().input=secret;press("Сохранить")
-top():onBack();press("Модель");press("GPT-5.4 nano")
+top():onBack();press("Модель");press("GPT-6 Luna")
 assert(key.get("openai")==secret and key.get()==two and has("Сохранён"))
+press("Провайдер");press("Claude")
+assert(model=="gpt-6-luna" and has("Opus") and has("Sonnet"))
+press("Своя модель");top().input="claude-example-202612";press("Выбрать")
+assert(providers.selected().custom and providers.selected().id=="anthropic")
 press("Модель");press("Haiku")
 assert(not key.get("anthropic") and has("Добавить"))
 press("Ключ API");press("Добавить");top().input=claude;press("Сохранить")
@@ -206,7 +230,7 @@ confirmation.ok_callback();ui:close(confirmation)
 assert(key.get("openai")==secret and key.get()==two and not key.get("anthropic"))
 press("close");model="retired";open()
 assert(has("выберите") and not require("go7story_providers").selected())
-press("Модель");press("DeepSeek Flash")
+press("Модель");press("DeepSeek");press("DeepSeek Flash")
 for _,pair in ipairs({{"Кратко","recent"},{"Стандартно","standard"},{"Подробно","long"},{"Авто",nil}}) do
     press(pair[1])
     assert(pref==pair[2] and s.depth({},2)==(pref or "standard"))
@@ -223,17 +247,28 @@ for _,size in ipairs({{1680,1264},{1264,1680},{600,800},{720,850}}) do
     width,height=unpack(size)
     open()
     local w=top()
-    for _,page in ipairs({"home","models","key"}) do
-        w:go(page)
+    local function layout()
+        local bottom=0
         for _,zone in ipairs(w.zones) do
-            assert(zone.y>=0 and zone.y+zone.h<=w.height and zone.x+zone.w<=w.width)
+            assert(zone.y>=0 and zone.h>0 and zone.y+zone.h<=w.height and zone.x+zone.w<=w.width)
+            if zone.y>=w.top then assert(zone.y>=bottom);bottom=zone.y+zone.h end
         end
     end
+    for _,page in ipairs({"home","services","key"}) do w:go(page);layout() end
+    for _,service in ipairs(providers.services) do
+        w:showModels(service,false);layout()
+        assert(#w.radios==(service.id=="deepseek" and 1 or 4))
+    end
+    model="gpt-5.4-nano"
+    w:showModels(providers.service("openai"),false);layout()
+    assert(#w.radios==5 and has("GPT-5.4 nano"))
+    model=nil
     w:onBack()
     press("Авто");press("Модель");press("DeepSeek Flash")
     assert(not model and not pref)
-    press("Модель")
-    assert(#w.radios==5 and has("ключ сохранён") and has("нет ключа"))
+    press("Модель");assert(not has("Своя модель") and has("DeepSeek Flash"));w:onBack()
+    press("Провайдер")
+    assert(has("ключ сохранён") and has("нет ключа"))
     w:onSwipe(nil,{direction="east"})
     assert(w.page=="home")
     w:onBack()
@@ -244,23 +279,25 @@ local rmenu={}
 reader:addToMainMenu(rmenu)
 assert(rmenu.go7story_settings and rmenu.go7story_resume and rmenu.go7story)
 local function pending()
-    return {owner=reader,doc=doc,page=2,xp="xp",epoch=reader.epoch,ctx={question="Вопрос?"},
+    return {profile=providers.selected(),owner=reader,doc=doc,page=2,xp="xp",epoch=reader.epoch,ctx={question="Вопрос?"},
         sources={{id=1,label="Карточка",text="Факт"}}}
 end
 model="gpt-5.4-mini"
-ask.preview(pending())
-assert(top().title:find("GPT-5.4 mini",1,true))
+ask.open(reader,nil,"Вопрос?")
+assert(top().description:find("GPT-5.4 mini",1,true))
 model="claude-haiku-5-5"
-press("Отправить в OpenAI")
-assert(not reader.askjob and #active==1)
+press("Отправить")
+assert(not reader.askjob and #active==1 and notes[#notes]:find("Модель изменилась"))
+local stale=top().buttons[1][2]
 reader:dismiss()
+model="gpt-5.4-mini"
+stale.callback()
+assert(not reader.askjob and #active==0)
 model=nil
-ask.preview(pending());press("Отправить")
-assert(top().title:find("Источники") and #active==1 and not reader.askjob)
+ask.send(pending())
 assert(notes[#notes]:find("Настройки → Story Guide → Ключ API",1,true))
-press("Назад")
 assert(top().input=="Вопрос?" and #active==1)
-assert(#top().buttons[1]==2 and top().buttons[1][1].text=="Отмена" and top().buttons[1][2].text=="Далее")
+assert(#top().buttons[1]==2 and top().buttons[1][1].text=="Отмена" and top().buttons[1][2].text=="Отправить")
 press("Отмена")
 assert(not key.get() and #active==0)
 ask.open(reader,{name="Анна"},"Черновик")
@@ -269,8 +306,8 @@ press("Отмена")
 local t=pending()
 t.resume={title="Напомнить",valid=function() return true end}
 t.ctx.first,t.ctx.last=1,{section="Глава",text="Факт"}
-ask.preview(t);press("Отправить")
-assert(top().title:find("Источники") and top().text:find("DeepSeek Flash") and #active==1 and not reader.askjob)
+ask.send(t)
+assert(#active==0 and not reader.askjob)
 assert(notes[#notes]:find("Настройки → Story Guide → Ключ API",1,true))
 reader:dismiss()
 local f=assert(io.open(temp,"wb"));f:write("bad");f:close()
@@ -287,4 +324,4 @@ reader:onPageUpdate(3)
 edit.buttons[1][2].callback()
 assert(#active==0 and key.get()==one)
 for _,message in ipairs(notes) do assert(not message:find(one) and not message:find(two)) end
-print("Settings: library, reader, private key lifecycle, recap modes, previews, suspend OK")
+print("Settings: library, reader, private key lifecycle, recap modes, direct send, suspend OK")

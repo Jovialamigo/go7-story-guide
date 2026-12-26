@@ -35,6 +35,8 @@ for _,x in ipairs({"p2","p4","p5","p6","p3"})do
         assert(#view.world.links==0 and #view.world.byid.x.links==0)
         assert(not core.description(view.people[1]):find("Мария") and view.people[1].identity=="")
         assert(core.intro(view.people[1])==known.role)
+        assert(not core.cardContext(view.people[1],true):find("Мария"))
+        assert(not core.cardContext(view.people[1]):find("Мария"))
         assert(#view.people[1].links==0 and #view.story==0 and #view.relations==0)
         local result=safe.sources(view.blocked,{{id=1,label="А",text="Там Мария."},{id=2,label="Б",text="Открыто"}})
         assert(#result==1 and result[1].id==1 and result[1].text=="Открыто")

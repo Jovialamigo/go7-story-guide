@@ -2,13 +2,14 @@
 -- Never use the full JSON, the EPUB title, the TOC or annotation files.
 local names=require("go7story_names")
 local M={}
+local core=require("go7story_core")
 local evidence=require("go7story_evidence")
 local stop={}
 for s in ("кто что это эта этот как его она они мне уже где для или почему зачем когда про чем чего есть был была было какие какой какая который очень откуда себя мог дай расскажи напомни объясни кратко книге зовут звали знает знаем было случилось произошло герой сейчас здесь ним него ему ней"):gmatch("%S+") do stop[s]=true end
 local function words(s,normalized)
     local t={}
     for word in (normalized or names.key(s)):gmatch("%S+") do
-        if not stop[word] and #word>=5 then t[word]=true end
+        if not stop[word] and names.substantive(word) then t[word]=true end
     end
     return t
 end
@@ -85,7 +86,7 @@ local function recentQuestion(query)
         or query:find("событ") or query:find("остановил") or query:find("изменил") or query:find("нового") or query:find("последн") or query:find("предыдущ") or query:find("прошл") or query:find("недавно") or query:find("сейчас")
 end
 local function recap(e,i)
-    return {text=cut(e.text,1400),label=e.section.." · Эпизод "..i,score=10}
+    return {text=cut(e.text,1400),label=core.episodeLabel(e,i),score=10}
 end
 
 -- Group only still-visible motives from the same decision. A resolved
@@ -121,20 +122,33 @@ function M.start(view,person_id,question,page)
     local history=view.history
     if not focus and recentQuestion(query) then
         local recent={}
-        for i=math.max(1,#history-1),#history do recent[#recent+1]=recap(history[i],i) end
+        for i=math.max(1,#history-1),#history do
+            if not history[i].hidden then recent[#recent+1]=recap(history[i],i) end
+        end
         return {strict=view.strict or false,blocked=view.blocked,cards={},facts=recent,fragments={},page=page,question=question,
             recent=true,next=page-1}
     end
     local score=ranker(question,focus)
+    local weak=names.weakNames(view.people)
+    local named=weak and weak(question)
+    -- Plain page scans have no postings. Use the same case-aware match
+    -- for a uniquely named character there as in indexed paragraphs.
+    if named and next(named) then
+        local base=score
+        score=function(text,normalized)
+            local n=base(text,normalized)
+            for person in pairs(weak(text)) do
+                if named[person] then n=n+4 end
+            end
+            return n
+        end
+    end
     local facts,cards={},{}
     for _,p in ipairs(view.people) do
-        local pieces={p.name,p.role}
-        if #p.aliases>0 then pieces[#pieces+1]=table.concat(p.aliases,", ") end
-        pieces[#pieces+1]=p.current
-        for _,rel in ipairs(p.links) do pieces[#pieces+1]=rel end
-        local summary=table.concat(pieces,"\n")
+        local summary=core.cardContext(p,true)
         local identity=score(p.name.." "..table.concat(p.aliases," "))
         local weight=score(summary)+score(p.role)*.25+identity*.5+(p==focus and 100 or 0)
+        if named and named[p] then weight=weight+8 end
         keep(cards,2,weight,"Карточка · "..p.name,cut(summary,1700))
         for _,rows in ipairs({p.highlights,p.history}) do
             for _,r in ipairs(rows) do
@@ -167,9 +181,9 @@ function M.start(view,person_id,question,page)
     local topic,topScore=nil,0
     for i=#view.history,1,-1 do
         local e=view.history[i]
-        local relevance=score(e.text)
+        local relevance=not e.hidden and score(e.text) or 0
         if relevance>topScore then topic,topScore=i,relevance end
-        keep(facts,3,relevance,e.section.." · Эпизод "..i,cut(e.text,1400))
+        keep(facts,3,relevance,core.episodeLabel(e,i),cut(e.text,1400))
     end
     for _,entry in ipairs(require("go7story_world").relevant(view.world,question,score,3)) do
         keep(facts,3,entry.weight,entry.label,cut(entry.text,1000))
@@ -177,25 +191,31 @@ function M.start(view,person_id,question,page)
     if #cards==0 and not focus and #facts==0 and #view.history>0 then
         if query:find("последн") or query:find("сейчас") or query:find("недавно") or query:find("произошло") then
             local e=view.history[#view.history]
-            keep(facts,1,1,e.section,cut(e.text,1400))
+            if not e.hidden then keep(facts,1,1,core.episodeLabel(e,#view.history),cut(e.text,1400)) end
         end
     end
     return {strict=view.strict or false,blocked=view.blocked,cards=cards,facts=facts,fragments={},page=page,question=question,
             person=focus and focus.name,topic=topic,score=score,next=page-1,kind=kind,reasonFallback=reasonFallback}
 end
 
--- Named queries use the index. For a topic found in a completed recap
--- without a matching entity, search just that episode for supporting text.
+-- A completed episode is a hint, not proof that the answer is there.
+-- Include the two latest read pages. If the entity index gave no answer,
+-- apply the same completeness test whether or not an index was installed.
 function M.indexed(ctx,g,view,doc,person)
     if ctx.recent or not ctx.limit then return false end
-    if not g.mentions then return false end
-    local focus
-    for _,p in ipairs(view.people) do if p.id==person then focus=p;break end end
-    ctx.direct=evidence.find(ctx,g,view,doc,ranker)
-    local found,named=require("go7story_passages").find(ctx,g,view,doc,focus,ranker)
-    if found or named then return found end
+    if g.mentions then
+        local focus
+        for _,p in ipairs(view.people) do if p.id==person then focus=p;break end end
+        ctx.direct=evidence.find(ctx,g,view,doc,ranker)
+        local found,named=require("go7story_passages").find(ctx,g,view,doc,focus,ranker)
+        if found or named then return found end
+    end
     local i=ctx.topic
     if not person and i then
+        -- Short ranges fit in one batch. A single shared word is not
+        -- enough to restrict a search to one old episode.
+        local required=ctx.score(ctx.question)
+        if ctx.next<=25 or required<8 then return false end
         local e=view.history[i]
         local first=i>1 and view.history[i-1].xp or ctx.first
         if not e.xp or not first or first=="@end" or e.xp=="@end" then return false end
@@ -207,6 +227,9 @@ function M.indexed(ctx,g,view,doc,person)
         if ordered(e.xp,ctx.limit) and doc:compareXPointers(first,e.xp)==1 then
             local page=doc:getPageFromXPointer(e.xp)
             if page and page>0 then
+                ctx.tail={first=ctx.first,stop=ctx.stop,next=ctx.next,limit=ctx.limit,
+                    page=ctx.page,score=ctx.score,kind=ctx.kind,blocked=ctx.blocked,fragments={}}
+                ctx.minimum=required
                 ctx.first,ctx.stop,ctx.next=first,e.xp,math.min(page,ctx.page-1)
                 ctx.timeline=true
             end
@@ -217,7 +240,7 @@ end
 
 -- Extract a complete preceding page only when both anchors round-trip.
 -- The caller also checks the reading position before sending and showing.
-function M.batch(ctx,doc,xp,batch)
+local function scan(ctx,doc,xp,batch)
     if not ctx.limit then
         ctx.limit=doc:getPageXPointer(ctx.page)
         local cmp=ctx.limit and doc:compareXPointers(ctx.limit,xp)
@@ -267,7 +290,7 @@ function M.batch(ctx,doc,xp,batch)
                         if ctx.kind and n>0 then
                             n=n+evidence.score(ctx.kind,names.key(buf))
                         end
-                        if n>best then best,chunk=n,buf end
+                        if n>best and not (ctx.blocked and ctx.blocked(buf)) then best,chunk=n,buf end
                     end
                     for word in text:gmatch("%S+") do
                         if #buf+#word>1100 then consider();buf="" end
@@ -275,10 +298,39 @@ function M.batch(ctx,doc,xp,batch)
                     end
                     consider()
                 end
-                keep(ctx.fragments,3,best,"Стр. "..i,cut(chunk,1100))
+                -- CRengine may return only line breaks for an illustration.
+                if best>0 and chunk:find("%S") and not (ctx.blocked and ctx.blocked(chunk)) then
+                    keep(ctx.fragments,3,best,"Стр. "..i,cut(chunk,1100))
+                end
             end
         end
     end
+    return ctx.next<1
+end
+
+function M.batch(ctx,doc,xp,batch)
+    local done=scan(ctx,doc,xp,batch)
+    local tail=ctx.tail
+    if not done or not tail then return done end
+    ctx.tail=nil
+    if scan(tail,doc,xp,2)==nil then return nil end
+    -- Prefer complete recent pages over overlapping slices of the same page.
+    local seen,merged={},{}
+    for _,r in ipairs(tail.fragments) do
+        seen[r.label]=true
+        merged[#merged+1]=r
+    end
+    for _,r in ipairs(ctx.fragments) do
+        if not seen[r.label] then keep(merged,3,r.score,r.label,r.text) end
+    end
+    ctx.fragments=merged
+    for _,r in ipairs(ctx.fragments) do
+        if ctx.score(r.text)>=ctx.minimum then return true end
+    end
+    -- Continue directly before the two pages already scanned. Drop the
+    -- episode-only slices, which this pass will revisit in full.
+    ctx.first,ctx.stop,ctx.next=tail.first,tail.stop,tail.next
+    ctx.timeline,ctx.fragments=nil,tail.fragments
     return ctx.next<1
 end
 

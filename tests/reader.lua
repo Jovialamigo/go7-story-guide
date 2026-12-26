@@ -158,6 +158,33 @@ package.loaded["ui/widget/buttondialog"]=class
 assert(menu.go7story_settings and menu.go7story_settings.sorting_hint=="setting")
 tap(35,30)
 assert(shown.page=="home" and #shown.radios==4 and stack[panel])
+if mode=="demo" then
+    local prefs,values=shown,{}
+    G_reader_settings={readSetting=function(_,k)return values[k] end,
+        saveSetting=function(_,k,v)values[k]=v end}
+    local target=panel.view.people[1]
+    local old=panel.guide.introductions
+    panel.guide.introductions={[target.id]=false}
+    local function toggle()
+        for _,op in ipairs(prefs.ops) do
+            if op.widget and op.widget.text=="Защита от спойлеров" then
+                prefs:onTap(nil,{pos={x=op.x+8,y=op.y+8}})
+                ui:close(shown)
+                return
+            end
+        end
+        error("missing toggle")
+    end
+    panel:setQuery(target.name)
+    toggle()
+    assert(stack[panel] and panel.query=="" and panel.view.strict and #core.find(panel.view,target.name)==0)
+    for _,op in ipairs(panel.ops)do assert(not op.widget or op.widget.text~=target.name) end
+    toggle()
+    assert(stack[panel] and not panel.view.strict and #core.find(panel.view,target.name)==1)
+    panel.guide.introductions=old
+    G_reader_settings=nil
+    shown=prefs
+end
 ui:close(shown)
 if mode=="world" then
     tap(338,85)
@@ -233,3 +260,17 @@ story.ui.rolling.current_page=2
 story:onGo7Story()
 assert(shown.text:find("Позиция"))
 print("List, search, events, navigation, selection, stale page, suspend OK")
+
+-- Repaints skip a known miss. An explicit open or directory change retries.
+local original,calls=core.locate,0
+core.locate=function(...)calls=calls+1;return nil,"missing" end
+story.cache=nil
+for i=1,20 do assert(not story:read(true)) end
+assert(calls==1)
+story.cache.revision="changed"
+assert(not story:read(true) and calls==2)
+story.cache.missingUntil=os.time()-1
+assert(not story:read(true) and calls==3)
+core.locate=original
+assert(story:read())
+print("Strict toggle and background lookup invalidation OK")

@@ -49,6 +49,23 @@ function Guide:showSettings()
     self.positionRequest=nil
     Settings.open(self)
 end
+-- Settings can sit above a live guide. Never expose its old projection on Back.
+function Guide:refreshSpoilers(settings)
+    self.underlines=nil
+    Ask.cancel(self)
+    local widgets={}
+    for w in pairs(self.dialogs or {}) do
+        if w~=settings then widgets[#widgets+1]=w end
+    end
+    for _,w in ipairs(widgets) do
+        if self.dialogs[w] then
+            local ok,kept=pcall(function()
+                if w.view and w.reloadView then return w:reloadView() end
+            end)
+            if not ok or not kept then UI:close(w) end
+        end
+    end
+end
 function Guide:addToMainMenu(items)
     items.go7story_settings={text="Story Guide",sorting_hint="setting",callback=function() self:showSettings() end}
     if not self.ui.document then return end
@@ -63,7 +80,7 @@ function Guide:onGo7StoryResume()
     return true
 end
 
--- Keep the offline episode underneath the optional AI preview and answer.
+-- Keep the offline episode underneath the optional AI answer.
 -- No model, source extraction or network is needed for either gesture.
 function Guide:resumeMenu(view,page)
     local last=view.history[#view.history]
@@ -73,8 +90,8 @@ function Guide:resumeMenu(view,page)
         return self.dialogs and self.dialogs[dialog] and not self.askjob
     end
     local function remind()
-        if not active() then return end
-        if not pcall(Ask.resume,self) then
+        if not active() or self.positionRequest then return end
+        if not pcall(Ask.resume,self,active) then
             Ask.cancel(self)
             info("Не удалось проверить границы прочитанного текста.")
         end
@@ -87,7 +104,8 @@ function Guide:resumeMenu(view,page)
         self:onGo7Recap()
     end
     dialog=Viewer:new{title=resumeTitle.." · стр. "..page,show_menu=false,
-        text="Последний эпизод · "..last.section.."\n\n"..last.text,
+        text=(last.section~="" and "Последний эпизод · "..last.section or core.episodeLabel(last,#view.history))
+            .."\n\n"..core.episodeText(last),
         buttons_table={
             {{text="Напомнить точнее с ИИ",callback=remind}},
             {{text="Все события",callback=history},
@@ -115,19 +133,24 @@ function Guide:track(widget)
 end
 function Guide:dismiss()
     self.underlines=nil
-    Ask.cancel(self)
+    self.positionRequest=nil
+    -- Closing an answer does not move the reader. Active work must still stop.
+    if self.askjob then Ask.cancel(self) end
     if self.dialogs then
         local open={}
         for w in pairs(self.dialogs) do open[#open+1]=w end
         for _,w in ipairs(open) do UI:close(w) end
     end
 end
-function Guide:onCloseDocument()
+function Guide:onPageUpdate()
+    Ask.cancel(self)
     self:dismiss()
+end
+Guide.onPosUpdate=Guide.onPageUpdate
+function Guide:onCloseDocument()
+    self:onPageUpdate()
     self.cache=nil
 end
-Guide.onPageUpdate=Guide.dismiss
-Guide.onPosUpdate=Guide.dismiss
 Guide.onSuspend=Guide.onCloseDocument
 Guide.onDocumentRerendered=Guide.onCloseDocument
 
@@ -135,7 +158,7 @@ local function stamp(path)
     local s=lfs.attributes(path)
     if s then return table.concat({s.size,s.modification,s.change or 0,s.ino or 0},"/") end
 end
-function Guide:read()
+function Guide:read(background)
     local doc=self.ui.document
     local id=stamp(doc.file)
     if not id then return nil,"edition" end
@@ -147,9 +170,18 @@ function Guide:read()
     end
     local dir=Storage:getDataDir().."/storyguides"
     local revision=stamp(dir)
+    -- The underline layer runs on every repaint. A manual open always retries.
+    if background and c.missingUntil and c.revision==revision and os.time()<c.missingUntil then
+        return nil,"missing"
+    end
     if not c.data or c.revision~=revision or stamp(c.path)~=c.stamp then
         local path,why=core.locate(dir,c.sha,lfs)
-        if not path then c.data=nil;return nil,why end
+        c.missingUntil=nil
+        if not path then
+            c.data=nil
+            if why=="missing" then c.revision=revision;c.missingUntil=os.time()+5 end
+            return nil,why
+        end
         local changed=stamp(path)
         if not changed then c.data=nil;return nil,"missing" end
         if not c.data or path~=c.path or changed~=c.stamp then
@@ -192,6 +224,7 @@ function Guide:present(g,query,done,recap,ask,xp,page,limit)
     local screen=ScreenGuide:new{
         owner=self,view=view,book=book,page=page,total=doc:getPageCount(),
         finish=finish,guide=g,doc=doc,xp=xp,recap=recap,
+        limit=limit,atStart=recap or ask,done=done,
     }
     self:track(screen)
     if matches then require("go7story_lookup").choose(screen,matches) end

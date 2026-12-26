@@ -11,6 +11,7 @@ python3 -B tests/check_encounters.py
 python3 -B tests/check_features.py
 luajit tests/reading.lua
 luajit tests/strict.lua
+luajit tests/review.lua
 luajit tests/position.lua
 python3 -B tests/check_world.py
 python3 -B tests/check_mentions.py
@@ -35,6 +36,7 @@ if [ -z "${KOREADER_SRC:-}" ]; then
     exit 0
 fi
 luajit tests/resume.lua "$KOREADER_SRC" "$work"
+luajit tests/question_cache.lua "$KOREADER_SRC" "$work"
 PYTHONPATH=tests python3 -B - "$work" <<'PY'
 from check_mac import MacTests, export
 from pathlib import Path
@@ -48,4 +50,5 @@ try:
 finally:
     case.doCleanups()
 PY
+python3 -B tests/check_edition.py "$work/koreader/storyguides/Две станции.go7.json" "$work/sample.epub"
 luajit tests/reader.lua "$KOREADER_SRC" "$work/sample.epub" "$work/koreader" demo "Две станции.go7.json"

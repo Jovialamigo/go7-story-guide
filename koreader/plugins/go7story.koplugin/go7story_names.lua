@@ -56,11 +56,95 @@ local function set(s)
     for word in s:gmatch("%S+") do t[word]=true end
     return t
 end
+-- Normalized tokens use UTF-8. Three letters, regardless of script.
+local common=set("the and was are you his her she him for not but all how who what why did has had can will may one this that with from they them their это что как она его ему или для при где тут там нет так еще без уже все они кто чем был про вот есть")
+function M.substantive(term)
+    if common[term] then return false end
+    local n=0
+    for ch in chars(term) do
+        if ch~=" " then n=n+1;if n>=3 then return true end end
+    end
+    return false
+end
+
 local feminine=set("лайза лиза вера анна мария дарья елена наталья софья софия ольга любовь алиса гермиона сара маргарита джейн кэтрин")
 local given_ina=set("антонина ирина марина карина галина полина екатерина катерина валентина "..
     "нина алина зина регина кристина")
 local given_in=set("валентин константин вениамин мартин джастин робин кевин альвин гарвин остин колин")
 local titles=set("мистер миссис мисс сэр леди господин госпожа доктор профессор князь княгиня граф графиня")
+-- Only promote weak tokens that are spelled as names on visible cards.
+-- Keep ordinary pronouns, auxiliary verbs and ambiguous aliases out of search.
+local subjects=set("i you he she we they it there this that a an the")
+local weakStop=set("dr mr ms jr sr st of to in on at as by or is be do no if so up me my us we he it an на по во до за от из со об не но да ты он мы вы их ей ее ли")
+local function shortName(word)
+    if word=="will" or word=="may" then return true end
+    if weakStop[word] or word:find("%d") then return false end
+    local nextChar=chars(word)
+    return nextChar() and nextChar() and not nextChar()
+end
+local function asName(word,capital,following)
+    if not capital then return false end
+    if (word=="will" or word=="may") and following then
+        if subjects[following] or (word=="may" and following:match("^%d")) then return false end
+    end
+    return true
+end
+
+-- Returns the position in the space-padded normalized key, like string.find.
+-- Index postings are case insensitive. Verify ambiguous forms against the
+-- original text, including when a verb occurs before a name in one paragraph.
+function M.termPosition(text,term,key)
+    key=key or (" "..M.key(text).." ")
+    local pos=key:find(" "..term.." ",1,true)
+    if not pos or not shortName(term) then return pos end
+    local caps={}
+    M.key(text,caps)
+    local i=0
+    for start,word in key:gmatch("()(%S+)") do
+        i=i+1
+        if word==term and asName(word,caps[i],key:match("%S+",start+#word)) then
+            return start-1
+        end
+    end
+end
+
+function M.weakNames(people)
+    local candidates,owners={},{}
+    local function register(p,term)
+        if owners[term]==nil then owners[term]=p
+        elseif owners[term]~=p then owners[term]=false end
+    end
+    for _,p in ipairs(people) do
+        for _,term in ipairs(p.terms or {}) do register(p,term) end
+        local function add(name)
+            local caps={}
+            local key=M.key(name,caps)
+            local i=0
+            for word in key:gmatch("%S+") do
+                i=i+1
+                if caps[i] and shortName(word) then
+                    candidates[word]=true
+                    register(p,word)
+                end
+            end
+        end
+        add(p.name)
+        for _,alias in ipairs(p.aliases or {}) do add(alias) end
+    end
+    if not next(candidates) then return end
+    return function(text)
+        local found,caps,tokens={},{},{}
+        for word in M.key(text,caps):gmatch("%S+") do tokens[#tokens+1]=word end
+        for i,word in ipairs(tokens) do
+            local p=owners[word]
+            if p and candidates[word] and asName(word,caps[i],tokens[i+1]) then
+                found[p]=true
+            end
+        end
+        return found
+    end
+end
+
 -- A descriptive label such as "Девушка на сеновале" must not put
 -- a preposition or a generic role in the future-name index.
 local links=set("в во с со из на от у при за к по под над и без для")

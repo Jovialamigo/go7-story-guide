@@ -89,26 +89,53 @@ function M.project(view,g,doc,limit,done,updates)
     local blocked=matcher(denied,allowed) or function()return false end
     view.blocked=blocked
     local function clean(text) return blocked(text) and "" or text end
-    local function fact(f)return not blocked(f[2]) end
+    local function facts(rows)
+        local result={}
+        for _,f in ipairs(rows or {}) do
+            if not blocked(f[2]) then
+                local row=f
+                if blocked(f[1]) then row=copy(f);row[1]="Эпизод" end
+                result[#result+1]=row
+            end
+        end
+        return result
+    end
+    local function safe(text)return not blocked(text) end
     local function open(c)return not hidden[c.id] and not blocked(c.name) end
     view.people=keep(view.people,open)
     for i,person in ipairs(view.people) do
         local p=copy(person)
         p.identity=clean(p.identity)
         p.role,p.current=clean(p.role),clean(p.current)
-        p.links=keep(p.links,function(link)return not blocked(link) end)
-        p.history,p.highlights=keep(p.history,fact),keep(p.highlights,fact)
+        p.aliases=keep(p.aliases,safe)
+        p.terms=keep(p.terms,safe)
+        p.links=keep(p.links,safe)
+        p.history,p.highlights=facts(p.history),facts(p.highlights)
+        p.current_section=clean(p.current_section)
+        view.sections[p.id]=clean(view.sections[p.id])
         view.people[i]=p
     end
+    local function safeEdge(edge)
+        if not edge or (safe(edge.forward) and safe(edge.reverse)) then return edge end
+        local e=copy(edge)
+        if blocked(e.forward) then e.forward="Связь" end
+        if blocked(e.reverse) then e.reverse="Связь" end
+        return e
+    end
     view.relations=keep(view.relations,function(v)
-        return not hidden[v.edge.a] and not hidden[v.edge.b]
+        if hidden[v.edge.a] or hidden[v.edge.b] then return false end
+        v.section,v.ended=clean(v.section),clean(v.ended)
+        v.edge,v.ending=safeEdge(v.edge),safeEdge(v.ending)
+        return true
     end)
     view.story=keep(view.story,function(v)
         local s=v.item
         return not hidden[s.actor] and not blocked(s.text) and not blocked(s.effect) and not blocked(s.decision)
     end)
     for _,e in ipairs(view.history) do
-        if blocked(e.text) then e.text="Этот пересказ пока скрыт." end
+        -- Preserve the boundary and episode number. UI placeholders never become evidence.
+        e.section=clean(e.section)
+        if blocked(e.text) then e.hidden,e.text=true,"" end
     end
     -- world.advance creates fresh entries and history for each projection.
     local w=view.world
