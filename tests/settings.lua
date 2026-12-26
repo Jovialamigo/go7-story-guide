@@ -70,17 +70,21 @@ package.loaded.go7story_core={position=function()return "xp",2 end}
 package.loaded.go7story_context={}
 package.loaded.go7story_api={request=function()error("network forbidden")end}
 package.loaded.go7story_wifi={start=function()error("Wi-Fi forbidden")end}
-local pref,model,underlines,strict
+local pref,model,underlines,strict,language
 G_reader_settings={}
-function G_reader_settings:readSetting(k)if k=="language" then return "ru" end;if k=="go7story_strict_spoilers" then return strict end;if k=="go7story_underline" then return underlines end;if k=="go7story_model" then return model end;assert(k=="go7story_recap_depth");return pref end
+function G_reader_settings:readSetting(k)if k=="language" then return "ru" end;if k=="go7story_language" then return language end;if k=="go7story_strict_spoilers" then return strict end;if k=="go7story_underline" then return underlines end;if k=="go7story_model" then return model end;assert(k=="go7story_recap_depth");return pref end
 function G_reader_settings:saveSetting(k,v)
+    if k=="go7story_language" then assert(v=="ru" or v=="en");language=v;return end
     if k=="go7story_strict_spoilers" then assert(type(v)=="boolean");strict=v;return end
     if k=="go7story_underline" then assert(type(v)=="boolean");underlines=v;return end
     if k=="go7story_model" then model=v;return end
     assert(k=="go7story_recap_depth" and (v=="recent" or v=="standard" or v=="long"))
     pref=v
 end
-function G_reader_settings:delSetting(k)assert(k=="go7story_recap_depth");pref=nil end
+function G_reader_settings:delSetting(k)
+    if k=="go7story_language" then language=nil;return end
+    assert(k=="go7story_recap_depth");pref=nil
+end
 local key=require("go7story_key")
 local s=require("go7story_settings")
 local ask=require("go7story_ask")
@@ -182,6 +186,20 @@ assert(key.get()==two)
 -- Existing data is not changed by merely viewing preferences or restarting.
 press("close");open()
 assert(key.get()==two and key.status()=="saved")
+local lang=require("go7story_i18n")
+assert(has("Как в KOReader") and lang.choice=="auto")
+press("Язык");assert(#top().radios==3 and top().radios[1].checked)
+top():onBack();assert(not language)
+press("Язык");press("English")
+assert(language=="en" and lang.english and has("Settings") and has("Saved") and has("Brief"))
+assert(key.get()==two and not model and not pref)
+press("Model");assert(has("$0.15") and has("Quick questions"))
+top():onBack();press("close");open()
+assert(has("English") and has("Underline names"))
+press("Language");assert(top().radios[3].checked)
+press("Русский");assert(language=="ru" and not lang.english and has("Стандартно"))
+press("Язык");press("Как в KOReader");assert(not language and has("Как в KOReader"))
+assert(key.get()==two and not model and not pref)
 -- Credentials are isolated across services, shared by models of the same service.
 assert(key.path()==temp and not key.path("../other"))
 local secret="sk-proj-"..one
@@ -254,7 +272,7 @@ for _,size in ipairs({{1680,1264},{1264,1680},{600,800},{720,850}}) do
             if zone.y>=w.top then assert(zone.y>=bottom);bottom=zone.y+zone.h end
         end
     end
-    for _,page in ipairs({"home","services","key"}) do w:go(page);layout() end
+    for _,page in ipairs({"home","services","key","language"}) do w:go(page);layout() end
     for _,service in ipairs(providers.services) do
         w:showModels(service,false);layout()
         assert(#w.radios==(service.id=="deepseek" and 1 or 4))
@@ -278,6 +296,13 @@ local reader=Guide:new{ui={document=doc,rolling={},menu=fm.ui.menu}}
 local rmenu={}
 reader:addToMainMenu(rmenu)
 assert(rmenu.go7story_settings and rmenu.go7story_resume and rmenu.go7story)
+-- Changing language does not replace a profile, a credential or the reader language.
+rmenu.go7story_settings.callback()
+press("Язык");press("English")
+assert(rmenu.go7story.text_func()=="Story Guide" and rmenu.go7story_resume.text_func()=="Where did I leave off?")
+press("Language");press("Follow KOReader")
+assert(rmenu.go7story.text_func()=="Справочник книги" and rmenu.go7story_resume.text_func()=="На чём я остановился?")
+press("close")
 local function pending()
     return {profile=providers.selected(),owner=reader,doc=doc,page=2,xp="xp",epoch=reader.epoch,ctx={question="Вопрос?"},
         sources={{id=1,label="Карточка",text="Факт"}}}

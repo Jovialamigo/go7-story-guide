@@ -11,25 +11,41 @@ local core=require("go7story_core")
 local Ask=require("go7story_ask")
 local Settings=require("go7story_settings")
 local Guide=Container:extend{name="go7story"}
-local title=tr("Справочник книги","Story Guide")
-local resumeTitle=require("go7story_resume").title
-local messages={
-    edition=tr("Файл справочника относится к другому изданию EPUB.","This guide belongs to another EPUB edition."),
-    anchor=tr("Не удалось проверить позиции в этой вёрстке EPUB. Справочник скрыт.","Cannot verify positions in this EPUB layout. Guide hidden."),
-    format=tr("Справочник повреждён или создан другой версией программы.","This guide is damaged or uses an unsupported format."),
-    size=tr("Пустой или слишком большой справочник.","Empty or oversized guide."),
-    missing=tr("Скопируйте JSON для этого EPUB в папку koreader/storyguides.","Copy the .go7.json for this EPUB to koreader/storyguides."),
-    duplicate=tr("Для этого издания найдено несколько справочников. Оставьте один файл .go7.json в папке koreader/storyguides.","Multiple guides found for this EPUB. Keep only one .go7.json file in koreader/storyguides."),
+local resume=require("go7story_resume")
+local actions={
+    {"go7story_open",{event="Go7Story"}},
+    {"go7story_resume",{event="Go7StoryResume"}},
+    {"go7story_recap",{event="Go7Recap"}},
+    {"go7story_ask",{event="Go7StoryAsk"}},
 }
+local title,resumeTitle,messages
+require("go7story_i18n").bind(function()
+    title=tr("Справочник книги","Story Guide")
+    resumeTitle=resume.title
+    messages={
+        edition=tr("Файл справочника относится к другому изданию EPUB.","This guide belongs to another EPUB edition."),
+        anchor=tr("Не удалось проверить позиции в этой вёрстке EPUB. Справочник скрыт.","Cannot verify positions in this EPUB layout. Guide hidden."),
+        format=tr("Справочник повреждён или создан другой версией программы.","This guide is damaged or uses an unsupported format."),
+        size=tr("Пустой или слишком большой справочник.","Empty or oversized guide."),
+        missing=tr("Скопируйте JSON для этого EPUB в папку koreader/storyguides.","Copy the .go7.json for this EPUB to koreader/storyguides."),
+        duplicate=tr("Для этого издания найдено несколько справочников. Оставьте один файл .go7.json в папке koreader/storyguides.","Multiple guides found for this EPUB. Keep only one .go7.json file in koreader/storyguides."),
+    }
+    actions[1][2].title=title
+    actions[2][2].title=resumeTitle
+    actions[3][2].title=tr("История событий","Event history")
+    actions[4][2].title=tr("Задать вопрос ИИ о книге","Ask AI about the book")
+end)
 local function info(text)
     UI:show(Info:new{text=text,timeout=4})
 end
 function Guide:onDispatcherRegisterActions()
-    Dispatcher:registerAction("go7story_open",{category="none",event="Go7Story",title=title,reader=true,rolling=true})
-    Dispatcher:registerAction("go7story_resume",{category="none",event="Go7StoryResume",title=resumeTitle,reader=true,rolling=true})
-    Dispatcher:registerAction("go7story_recap",{category="none",event="Go7Recap",title=tr("История событий","Event history"),reader=true,rolling=true})
-    Dispatcher:registerAction("go7story_ask",{category="none",event="Go7StoryAsk",title=tr("Задать вопрос ИИ о книге","Ask AI about the book"),reader=true,rolling=true})
+    for _,action in ipairs(actions) do
+        local spec=action[2]
+        spec.category,spec.reader,spec.rolling="none",true,true
+        Dispatcher:registerAction(action[1],spec)
+    end
 end
+
 function Guide:init()
     self:onDispatcherRegisterActions()
     self.ui.menu:registerToMainMenu(self)
@@ -51,7 +67,7 @@ function Guide:showSettings()
     Settings.open(self)
 end
 -- Settings can sit above a live guide. Never expose its old projection on Back.
-function Guide:refreshSpoilers(settings)
+function Guide:refreshGuide(settings)
     self.underlines=nil
     Ask.cancel(self)
     local widgets={}
@@ -70,8 +86,9 @@ end
 function Guide:addToMainMenu(items)
     items.go7story_settings={text="Story Guide",sorting_hint="setting",callback=function() self:showSettings() end}
     if not self.ui.document then return end
-    items.go7story_resume={text=resumeTitle,sorting_hint="tools",callback=function() self:onGo7StoryResume() end}
-    items.go7story={text=title,sorting_hint="tools",callback=function() self:open() end}
+    -- KOReader uses text for menu sorting and text_func when drawing.
+    items.go7story_resume={text=resumeTitle,text_func=function() return resumeTitle end,sorting_hint="tools",callback=function() self:onGo7StoryResume() end}
+    items.go7story={text=title,text_func=function() return title end,sorting_hint="tools",callback=function() self:open() end}
 end
 function Guide:onGo7Story() self:open(); return true end
 function Guide:onGo7Recap() self:open(nil,false,true); return true end

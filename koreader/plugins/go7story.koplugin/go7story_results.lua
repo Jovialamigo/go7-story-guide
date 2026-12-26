@@ -224,7 +224,7 @@ function Results:build()
         self:text(tr("стр.","p."),16,y+14,69,23,16,false,"center")
         self:text(tostring(group.page),12,y+36,77,34,24,true,"center")
         local count=#group.items
-        if count>1 then self:text(tr("ещё ","more ")..(count-1),8,y+73,85,27,15,true,"center") end
+        if count>1 then self:text(tr("ещё "..(count-1),(count-1).." more"),8,y+73,85,27,15,true,"center") end
         local text=self:snippet(group,math.min(225,math.floor((w-142)/11)*4))
         self:paragraph(text,98,y+14,w-148,height-24,19)
         self:icon("chevron.right",w-29,y+height/2,22)

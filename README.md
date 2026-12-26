@@ -13,7 +13,11 @@ Character cards, relationships, mentions and episode recaps **work offline**. Th
 - **I already have a guide.** [Download the source ZIP](https://github.com/Jovialamigo/go7-story-guide/archive/refs/heads/main.zip), extract it and [install the plugin](#install-on-your-reader). You can copy the plugin folder directly.
 - **I need a guide.** Use the [Mac app, Codex skill or command line](MAC.en.md) with the exact EPUB you read. Planning runs locally. Generating new material sends the selected text to the model you choose.
 
-KOReader controls the language of menus and new AI answers. The Mac app follows macOS. Both use Russian for a Russian interface and English otherwise. **Guide language** is a separate choice. You can read an English book with Russian cards or a Russian book with English cards. Switching the interface leaves existing guides in their original language.
+### Choose a language
+
+Go to **Settings → Story Guide → Language**. Choose **Follow KOReader** (default), **English** or **Русский**. Menus and new AI responses switch immediately. KOReader keeps its own language. In automatic mode, a Russian locale selects Russian and other locales select English.
+
+The Mac app follows macOS. Choose **Guide language** separately when building a guide. Switching the plugin language keeps existing cards and episode recaps in their original language.
 
 <details>
 <summary>Download version 1.6.1 with the Russian interface</summary>

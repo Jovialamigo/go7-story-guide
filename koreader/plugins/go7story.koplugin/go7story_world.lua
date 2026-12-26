@@ -2,8 +2,10 @@ local tr=require("go7story_i18n").text
 -- Only the prefix assembled by core.visible may reach search, UI or AI.
 local names=require("go7story_names")
 local M={}
-M.labels={place=tr("Место","Place"),organization=tr("Организация","Organization"),object=tr("Предмет","Object"),concept=tr("Понятие","Concept"),plot=tr("Сюжетная линия","Storyline")}
-M.groups={{"all",tr("Всё","All")},{"place",tr("Места","Places")},{"organization",tr("Организации","Organizations")},{"object",tr("Предметы","Objects")},{"concept",tr("Понятия","Concepts")},{"plot",tr("Линии","Storylines")}}
+require("go7story_i18n").bind(function()
+    M.labels={place=tr("Место","Place"),organization=tr("Организация","Organization"),object=tr("Предмет","Object"),concept=tr("Понятие","Concept"),plot=tr("Сюжетная линия","Storyline")}
+    M.groups={{"all",tr("Всё","All")},{"place",tr("Места","Places")},{"organization",tr("Организации","Organizations")},{"object",tr("Предметы","Objects")},{"concept",tr("Понятия","Concepts")},{"plot",tr("Линии","Storylines")}}
+end)
 local function has(s,term)
     return term~="" and (" "..s.." "):find(" "..term.." ",1,true)
 end

@@ -2,8 +2,15 @@
 package.path="koreader/plugins/go7story.koplugin/?.lua;mac/lua/?.lua;"..package.path
 if arg[1] then package.path=arg[1].."/?.lua;"..package.path end
 local json=require("dkjson")
-local locale
-G_reader_settings={readSetting=function(_,k) if k=="language" then return locale end end}
+local locale,override
+G_reader_settings={
+    readSetting=function(_,k)
+        if k=="language" then return locale end
+        if k=="go7story_language" then return override end
+    end,
+    saveSetting=function(_,k,v) assert(k=="go7story_language");override=v end,
+    delSetting=function(_,k) assert(k=="go7story_language");override=nil end,
+}
 local function run(lang,english)
     locale=lang
     for name in pairs(package.loaded) do
@@ -57,4 +64,42 @@ package.loaded.gettext={current_lang="ru_RU"}
 run(nil,false)
 package.loaded.gettext={current_lang="C"}
 run(nil,true)
+-- Override survives module reload and never writes to the reader locale.
+local function switch(lang,english)
+    local i18n=require("go7story_i18n")
+    local R=require("go7story_resume")
+    local W=require("go7story_world")
+    local api=require("go7story_api")
+    local providers=require("go7story_providers")
+    local profile=providers.default
+    local prev=i18n.english
+    assert(i18n.choose(lang)==(prev~=english))
+    assert(i18n.english==english and i18n.choice==lang)
+    assert(W.labels.place==(english and "Place" or "Место"))
+    assert(R.title==(english and "Where did I leave off?" or "На чём я остановился?"))
+    local rows={{id=1,kind="page",label="p",text="Vera came home."}}
+    local ctx={page=4,limit="p4",depth="standard",resume=true,has_story=true}
+    for _,p in ipairs(providers.choices) do
+        for _,q in ipairs({ctx,{question="Who is Vera?"}}) do
+            local body=json.decode(api.payload(q,rows,p))
+            local instruction=body.instructions or body.system or body.messages[1].content
+            assert(instruction:find(english and "English" or "по-русски",1,true))
+        end
+    end
+    if arg[1] then
+        local cache=require("go7story_cache")
+        local c=require("go7story_context").start({people={},history={},world=W.new()},nil,"Why did Vera leave?",4)
+        assert(cache.question("book",c,profile)==(english and eq or q))
+    end
+end
+override="bad"
+run("ru",false)
+switch("en",true)
+run("ru",true)
+switch("ru",false)
+run("en_US",false)
+switch("auto",true)
+assert(not override and locale=="en_US")
+run("en_US",true)
+print("Live override, restart, return to automatic and AI language OK")
 print("English and Russian UI, retrieval, model instructions and cache separation OK")

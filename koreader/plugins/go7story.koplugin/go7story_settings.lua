@@ -8,12 +8,17 @@ local key=require("go7story_key")
 local providers=require("go7story_providers")
 local M={}
 local preference="go7story_recap_depth"
-local modes={
-    {"auto",tr("Авто","Auto"),tr("Чем дольше перерыв, тем подробнее пересказ","Longer breaks get more detailed recaps")},
-    {"recent",tr("Кратко","Brief"),tr("Только последняя сцена","Only the last scene")},
-    {"standard",tr("Стандартно","Standard"),tr("Что произошло в последних эпизодах","Events in recent episodes")},
-    {"long",tr("Подробно","Detailed"),tr("Последние события и их предыстория","Recent events and their background")},
-}
+local modes
+require("go7story_i18n").bind(function()
+    M.unavailable=tr("Для ключа API нужно закрытое хранилище KOReader на Android.","API keys require private storage in KOReader for Android.")
+    modes={
+        {"auto",tr("Авто","Auto"),tr("Чем дольше перерыв, тем подробнее пересказ","Longer breaks get more detailed recaps")},
+        {"recent",tr("Кратко","Brief"),tr("Только последняя сцена","Only the last scene")},
+        {"standard",tr("Стандартно","Standard"),tr("Что произошло в последних эпизодах","Events in recent episodes")},
+        {"long",tr("Подробно","Detailed"),tr("Последние события и их предыстория","Recent events and their background")},
+    }
+    M.modes=modes
+end)
 function M.selectedDepth()
     local value=G_reader_settings and G_reader_settings:readSetting(preference)
     for _,mode in ipairs(modes) do
@@ -30,7 +35,6 @@ end
 local function note(message)
     UI:show(Info:new{text=message,timeout=4})
 end
-local unavailable=tr("Для ключа API нужно закрытое хранилище KOReader на Android.","API keys require private storage in KOReader for Android.")
 function M.remove(owner,done,p)
     local confirm
     confirm=require("ui/widget/confirmbox"):new{
@@ -49,7 +53,7 @@ function M.editKey(owner,back,p)
     p=p or providers.selected()
     if not p then back();return note(tr("Выберите модель в настройках Story Guide.","Choose a model in Story Guide settings.")) end
     local state=key.status(p.id)
-    if state=="unavailable" then back();return note(unavailable) end
+    if state=="unavailable" then back();return note(M.unavailable) end
     local dialog
     local function finish()
         if not owner.dialogs[dialog] then return end
@@ -99,8 +103,6 @@ function M.editModel(owner,service,current,choose)
     dialog:onShowKeyboard()
 end
 
-M.modes=modes
-M.unavailable=unavailable
 function M.setDepth(mode)
     if mode==M.selectedDepth() then return end
     if mode[1]=="auto" then G_reader_settings:delSetting(preference)

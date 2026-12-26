@@ -2,6 +2,8 @@
 local lang=G_reader_settings and G_reader_settings:readSetting("language")
 local gettext=package.loaded.gettext
 if not lang and type(gettext)=="table" then lang=gettext.current_lang end
+local override=G_reader_settings and G_reader_settings:readSetting("go7story_language")
+if override=="en" or override=="ru" then lang=override end
 local function tr(ru,en) return tostring(lang):lower():match("^ru") and ru or en end
 return {
     version = "1.6.1",

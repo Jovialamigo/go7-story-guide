@@ -1,4 +1,5 @@
-local tr=require("go7story_i18n").text
+local i18n=require("go7story_i18n")
+local tr=i18n.text
 -- Share the guide's e-ink layout, but require no document or reading position.
 local Panel=require("go7story_screen")
 local UI=require("ui/uimanager")
@@ -8,8 +9,11 @@ local key=require("go7story_key")
 local settings=require("go7story_settings")
 local spoilers=require("go7story_spoilers")
 local Preferences=Panel:extend{}
-local status={saved=tr("Сохранён","Saved"),missing=tr("Добавить","Add"),invalid=tr("Неверный формат","Invalid format"),unavailable=tr("Недоступен","Unavailable")}
-local groupStatus={saved=tr("ключ сохранён","key saved"),missing=tr("нет ключа","no key"),invalid=tr("проверьте ключ","check key"),unavailable=tr("недоступно","unavailable")}
+local status,groupStatus
+i18n.bind(function()
+    status={saved=tr("Сохранён","Saved"),missing=tr("Добавить","Add"),invalid=tr("Неверный формат","Invalid format"),unavailable=tr("Недоступен","Unavailable")}
+    groupStatus={saved=tr("ключ сохранён","key saved"),missing=tr("нет ключа","no key"),invalid=tr("проверьте ключ","check key"),unavailable=tr("недоступно","unavailable")}
+end)
 
 function Preferences:init()
     self:setupScreen()
@@ -93,11 +97,41 @@ function Preferences:option(y,h,label,hint,checked,run)
     self:hit(0,y,w,h,run)
 end
 
+local function languageLabel(choice)
+    if choice=="en" then return "English" end
+    if choice=="ru" then return "Русский" end
+    return tr("Как в KOReader","Follow KOReader")
+end
+
+function Preferences:language()
+    self:heading(tr("Язык Story Guide","Story Guide language"))
+    local y,h=self.top,self.compact and 63 or 82
+    for _,choice in ipairs({"auto","ru","en"}) do
+        self:line(y)
+        self:option(y,h,languageLabel(choice),nil,choice==i18n.choice,function()
+            if self.closed or self.page~="language" or self.owner.askjob then return end
+            if i18n.choose(choice) then
+                self.owner:refreshGuide(self)
+            end
+            self:go("home")
+        end)
+        y=y+h
+    end
+    self:line(y,true)
+    self:paragraph(tr("Меняет язык меню и новых ответов ИИ. Карточки и пересказы из файла справочника сохраняют исходный язык.",
+        "Changes menus and new AI responses. Cards and recaps in the guide file keep their original language."),
+        22,y+17,self.width-44,self.height-y-24,18)
+end
+
 function Preferences:home()
     self:heading(tr("Настройки","Settings"))
-    local y=self:section(tr("ИИ ДЛЯ ВОПРОСОВ И ПЕРЕСКАЗОВ","AI FOR QUESTIONS AND RECAPS"),self.top)
+    -- Reserve room for all four recap hints on portrait displays.
+    local room=self.height-self.top-2*self.group-8
+    local h=math.min(54,math.floor(room/11))
+    if room>=490 then h=math.min(h,math.floor((room-200)/7)) end
+    self:row(self.top,h,tr("Язык","Language"),languageLabel(i18n.choice),function() self:go("language") end)
+    local y=self:section(tr("ИИ ДЛЯ ВОПРОСОВ И ПЕРЕСКАЗОВ","AI FOR QUESTIONS AND RECAPS"),self.top+h)
     local p=providers.selected()
-    local h=math.min(54,math.floor((self.height-y-self.group-8)/10))
     self:row(y,h,tr("Провайдер","Provider"),p and p.name or tr("Выбрать","Choose"),function() self:go("services") end)
     self:line(y+h)
     self:row(y+h,h,tr("Модель","Model"),p and p.label or tr("Выбрать","Choose"),function()
@@ -128,7 +162,7 @@ function Preferences:home()
     self:text(strict and tr("Строгая","Strict") or tr("Обычная","Normal"),self.width-156,y,134,h,18,false,"right")
     self:hit(0,y,self.width,h,function()
         G_reader_settings:saveSetting(spoilers.setting,not strict)
-        self.owner:refreshSpoilers(self)
+        self.owner:refreshGuide(self)
         self:refresh()
         if self.owner.ui.view then UI:setDirty(self.owner.ui,"full") end
         UI:show(require("ui/widget/infomessage"):new{timeout=3,text=not strict
@@ -331,7 +365,8 @@ function Preferences:build()
         self.top=self.compact and 101 or 117
         self.group=self.compact and 27 or 35
     end
-    if self.page=="guides" then self:guides()
+    if self.page=="language" then self:language()
+    elseif self.page=="guides" then self:guides()
     elseif self.page=="services" then self:services()
     elseif self.page=="models" then self:models()
     elseif self.page=="key" then self:keyPage()

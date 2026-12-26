@@ -1,15 +1,18 @@
 local tr=require("go7story_i18n").text
 -- Only compact, spoiler-free metadata survives a library scan.
 local M={}
-local labels={
-    {"characters",tr("Персонажи","Characters")}, {"identity",tr("Кто это","Who they are")},
-    {"early_cards",tr("Ранние карточки","Early character cards")}, {"incremental_history",tr("История внутри эпизода","Updates within episodes")},
-    {"strict_spoilers",tr("Метки знакомства с персонажами","Character introductions")}, {"mentions",tr("Индекс упоминаний","Mention index")},
-    {"mention_context",tr("Контекст упоминаний","Mention context")}, {"recaps",tr("Пересказы эпизодов","Episode recaps")},
-    {"relationships",tr("Связи персонажей","Character relationships")}, {"world",tr("Мир книги","Book world")},
-    {"world_introductions",tr("Метки знакомства с миром книги","World introductions")},
-    {"plot_links",tr("Связи сюжетных линий","Storyline connections")}, {"story_context",tr("Мотивы и события","Motives and events")},
-}
+local labels
+require("go7story_i18n").bind(function()
+    labels={
+        {"characters",tr("Персонажи","Characters")}, {"identity",tr("Кто это","Who they are")},
+        {"early_cards",tr("Ранние карточки","Early character cards")}, {"incremental_history",tr("История внутри эпизода","Updates within episodes")},
+        {"strict_spoilers",tr("Метки знакомства с персонажами","Character introductions")}, {"mentions",tr("Индекс упоминаний","Mention index")},
+        {"mention_context",tr("Контекст упоминаний","Mention context")}, {"recaps",tr("Пересказы эпизодов","Episode recaps")},
+        {"relationships",tr("Связи персонажей","Character relationships")}, {"world",tr("Мир книги","Book world")},
+        {"world_introductions",tr("Метки знакомства с миром книги","World introductions")},
+        {"plot_links",tr("Связи сюжетных линий","Storyline connections")}, {"story_context",tr("Мотивы и события","Motives and events")},
+    }
+end)
 local function detect(g)
     local features,seen,who={},{},{}
     local worldComplete=true
@@ -114,12 +117,15 @@ function M.describe(g)
             priority=priority}
 end
 
-local errors={
-    newer={tr("Обновить плагин","Update plugin"),tr("Формат справочника новее поддерживаемого. Сначала обновите Story Guide в KOReader.","This guide uses a newer format. Update Story Guide in KOReader.")},
-    size={tr("Слишком большой файл","File too large"),tr("Размер превышает 16 МиБ. Сократите диапазон при экспорте на Mac.","The guide exceeds 16 MiB. Export a shorter range on Mac.")},
-    missing={tr("Не удалось прочитать","Cannot read file"),tr("Проверьте доступ к файлу и откройте список заново.","Check file permissions and reopen the list.")},
-    format={tr("Проверить файл","Check file"),tr("Структура файла повреждена или не поддерживается. Скопируйте исправный .go7.json с Mac.","Damaged or unsupported file. Copy a valid .go7.json from your Mac.")},
-}
+local errors
+require("go7story_i18n").bind(function()
+    errors={
+        newer={tr("Обновить плагин","Update plugin"),tr("Формат справочника новее поддерживаемого. Сначала обновите Story Guide в KOReader.","This guide uses a newer format. Update Story Guide in KOReader.")},
+        size={tr("Слишком большой файл","File too large"),tr("Размер превышает 16 МиБ. Сократите диапазон при экспорте на Mac.","The guide exceeds 16 MiB. Export a shorter range on Mac.")},
+        missing={tr("Не удалось прочитать","Cannot read file"),tr("Проверьте доступ к файлу и откройте список заново.","Check file permissions and reopen the list.")},
+        format={tr("Проверить файл","Check file"),tr("Структура файла повреждена или не поддерживается. Скопируйте исправный .go7.json с Mac.","Damaged or unsupported file. Copy a valid .go7.json from your Mac.")},
+    }
+end)
 function M.inspect(dir,name)
     local ok,row,why=pcall(require("go7story_core").inspect,dir.."/"..name)
     if not ok or not row then

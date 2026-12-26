@@ -8,7 +8,6 @@ local context=require("go7story_context")
 local api=require("go7story_api")
 local cache=require("go7story_cache")
 local providers=require("go7story_providers")
-local selectModel=tr("Выберите модель в настройках Story Guide.","Choose a model in Story Guide settings.")
 local key=require("go7story_key")
 local settings=require("go7story_settings")
 local wifi=require("go7story_wifi")
@@ -61,26 +60,33 @@ local function busy(t,text)
     UI:show(t.busy)
 end
 
-local errors={
-    expired=tr("Время ожидания ответа истекло.","The request timed out."),
-    http401=tr("Проверьте ключ API.","Check your API key."),http402=tr("Недостаточно средств на балансе API.","Insufficient API credit."),
-    http429=tr("Достигнут лимит запросов.","Request limit reached."),invalid=tr("Не удалось проверить ответ и его источники.","Could not verify the answer and its sources."),
-    unknown=tr("Сведений для пересказа недостаточно.","There is not enough information for a recap."),
-    network=tr("Не удалось установить защищённое соединение.","Could not establish a secure connection."),
-    truncated=tr("Достигнут лимит ответа. Попробуйте более короткий вопрос или другую модель.","Response limit reached. Try a shorter question or a different model."),
-    http400=tr("Проверьте ID модели и поддержку формата запроса.","Check the model ID and support for the requested response format."),
-    http403=tr("Проверьте доступ к выбранной модели.","Check your access to this model."),http404=tr("Модель недоступна для этого ключа.","This key cannot access the model."),
-    proxy=tr("Для запроса нужно прямое подключение без прокси.","This request requires a direct connection without a proxy."),
-}
-local wifiErrors={
-    in_use=tr("Wi-Fi временно занят. Повторите через несколько секунд.","Wi-Fi is busy. Try again in a few seconds."),
-    manual=tr("Включите Wi-Fi или разрешите «Wi-Fi по требованию» в GO7 Cover Sync.","Turn on Wi-Fi or enable on-demand Wi-Fi in GO7 Cover Sync."),
-    changing=tr("Wi-Fi переключается. Повторите отправку через несколько секунд.","Wi-Fi is switching. Try again in a few seconds."),
-    denied=tr("Cover Sync не смог включить Wi-Fi. Проверьте его настройки.","Cover Sync could not enable Wi-Fi. Check its settings."),
-    lost=tr("Временное подключение завершено. Запрос отменён.","The temporary connection ended. Request cancelled."),
-    timeout=tr("Не удалось подключиться к Wi-Fi за 15 секунд.","Could not connect to Wi-Fi within 15 seconds."),
-    failed=tr("Не удалось запустить запрос.","Could not start the request."),
-}
+local selectModel,errors
+require("go7story_i18n").bind(function()
+    selectModel=tr("Выберите модель в настройках Story Guide.","Choose a model in Story Guide settings.")
+    errors={
+        expired=tr("Время ожидания ответа истекло.","The request timed out."),
+        http401=tr("Проверьте ключ API.","Check your API key."),http402=tr("Недостаточно средств на балансе API.","Insufficient API credit."),
+        http429=tr("Достигнут лимит запросов.","Request limit reached."),invalid=tr("Не удалось проверить ответ и его источники.","Could not verify the answer and its sources."),
+        unknown=tr("Сведений для пересказа недостаточно.","There is not enough information for a recap."),
+        network=tr("Не удалось установить защищённое соединение.","Could not establish a secure connection."),
+        truncated=tr("Достигнут лимит ответа. Попробуйте более короткий вопрос или другую модель.","Response limit reached. Try a shorter question or a different model."),
+        http400=tr("Проверьте ID модели и поддержку формата запроса.","Check the model ID and support for the requested response format."),
+        http403=tr("Проверьте доступ к выбранной модели.","Check your access to this model."),http404=tr("Модель недоступна для этого ключа.","This key cannot access the model."),
+        proxy=tr("Для запроса нужно прямое подключение без прокси.","This request requires a direct connection without a proxy."),
+    }
+end)
+local wifiErrors
+require("go7story_i18n").bind(function()
+    wifiErrors={
+        in_use=tr("Wi-Fi временно занят. Повторите через несколько секунд.","Wi-Fi is busy. Try again in a few seconds."),
+        manual=tr("Включите Wi-Fi или разрешите «Wi-Fi по требованию» в GO7 Cover Sync.","Turn on Wi-Fi or enable on-demand Wi-Fi in GO7 Cover Sync."),
+        changing=tr("Wi-Fi переключается. Повторите отправку через несколько секунд.","Wi-Fi is switching. Try again in a few seconds."),
+        denied=tr("Cover Sync не смог включить Wi-Fi. Проверьте его настройки.","Cover Sync could not enable Wi-Fi. Check its settings."),
+        lost=tr("Временное подключение завершено. Запрос отменён.","The temporary connection ended. Request cancelled."),
+        timeout=tr("Не удалось подключиться к Wi-Fi за 15 секунд.","Could not connect to Wi-Fi within 15 seconds."),
+        failed=tr("Не удалось запустить запрос.","Could not start the request."),
+    }
+end)
 
 local function fail(t,reason)
     if t.owner.askjob~=t then return end

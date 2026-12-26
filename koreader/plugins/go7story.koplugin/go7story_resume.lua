@@ -4,7 +4,7 @@ local tr=require("go7story_i18n").text
 local core=require("go7story_core")
 local names=require("go7story_names")
 local json=require("dkjson")
-local M={title=tr("На чём я остановился?","Where did I leave off?")}
+local M={}
 local function cut(s,n,tail)
     if #s<=n then return s end
     local i=tail and #s-n+1 or n+1
@@ -14,14 +14,18 @@ local function cut(s,n,tail)
 end
 local at=core.pageAnchor
 local boundary=core.pageStart
-local levels={
-    recent={history=2,lookback=6,cards=1,bytes=15200,
-        prompt=tr("В short 3–4 предложения. В detail 1–2 предложения о том, что привело к нынешней ситуации. Всего до 100 слов.","Write 3–4 sentences in short and 1–2 in detail on what led here. Up to 100 words total.")},
-    standard={history=4,lookback=14,cards=2,bytes=13900,
-        prompt=tr("Восстанови связь последних глав. В short 3–4 предложения. В detail покажи, как предшествующие события привели к этой ситуации. Всего до 135 слов.","Connect recent events. Use 3–4 sentences in short and explain earlier causes in detail. Up to 135 words total.")},
-    long={history=7,lookback=36,cards=3,bytes=12000,
-        prompt=tr("Помоги вспомнить основную линию. В short 3–4 предложения. В detail объясни исходную ситуацию, важные связи и поворотные моменты в хронологическом порядке. Всего до 180 слов.","Recall the main thread. Use 3–4 sentences in short and cover background, connections and turning points in detail. Up to 180 words total.")},
-}
+local levels
+require("go7story_i18n").bind(function()
+    M.title=tr("На чём я остановился?","Where did I leave off?")
+    levels={
+        recent={history=2,lookback=6,cards=1,bytes=15200,
+            prompt=tr("В short 3–4 предложения. В detail 1–2 предложения о том, что привело к нынешней ситуации. Всего до 100 слов.","Write 3–4 sentences in short and 1–2 in detail on what led here. Up to 100 words total.")},
+        standard={history=4,lookback=14,cards=2,bytes=13900,
+            prompt=tr("Восстанови связь последних глав. В short 3–4 предложения. В detail покажи, как предшествующие события привели к этой ситуации. Всего до 135 слов.","Connect recent events. Use 3–4 sentences in short and explain earlier causes in detail. Up to 135 words total.")},
+        long={history=7,lookback=36,cards=3,bytes=12000,
+            prompt=tr("Помоги вспомнить основную линию. В short 3–4 предложения. В detail объясни исходную ситуацию, важные связи и поворотные моменты в хронологическом порядке. Всего до 180 слов.","Recall the main thread. Use 3–4 sentences in short and cover background, connections and turning points in detail. Up to 180 words total.")},
+    }
+end)
 local function occurs(text,terms)
     for _,term in ipairs(terms) do
         if text:find(" "..term.." ",1,true) then return true end

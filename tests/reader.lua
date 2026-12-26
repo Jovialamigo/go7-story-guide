@@ -161,7 +161,26 @@ assert(shown.page=="home" and #shown.radios==4 and stack[panel])
 if mode=="demo" then
     local prefs,values=shown,{}
     G_reader_settings={readSetting=function(_,k)return values[k] end,
-        saveSetting=function(_,k,v)values[k]=v end}
+        saveSetting=function(_,k,v)values[k]=v end,
+        delSetting=function(_,k)values[k]=nil end}
+    local function pressText(w,label)
+        for _,op in ipairs(w.ops) do
+            if op.widget and op.widget.text==label then
+                return w:onTap(nil,{pos={x=op.x+8,y=op.y+8}})
+            end
+        end
+        error(label)
+    end
+    local prev=doc.at
+    story.questionMemo={old=true}
+    pressText(prefs,"Язык");pressText(prefs,"English")
+    assert(stack[panel] and doc.at==prev and not story.questionMemo)
+    assert(menu.go7story.text_func()=="Story Guide" and actions.go7story_resume.title=="Where did I leave off?")
+    assert(highlight.button(story).text=="Story Guide")
+    assert(values.go7story_language=="en" and not values.language)
+    pressText(prefs,"Language");pressText(prefs,"Follow KOReader")
+    assert(stack[panel] and doc.at==prev and not values.go7story_language)
+    assert(menu.go7story.text_func()=="Справочник книги" and actions.go7story_resume.title=="На чём я остановился?")
     local target=panel.view.people[1]
     local old=panel.guide.introductions
     panel.guide.introductions={[target.id]=false}
